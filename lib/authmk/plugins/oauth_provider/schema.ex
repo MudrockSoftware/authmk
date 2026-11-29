@@ -79,6 +79,7 @@ defmodule Authmk.Plugins.OAuthProvider.Schema do
           auth_time: [type: :datetime],
           dpop_jkt: [type: :string],
           expires_at: [type: :datetime, required: true],
+          # When the token was used and rotated. Revoked tokens are deleted.
           revoked_at: [type: :datetime]
         ]
       ],

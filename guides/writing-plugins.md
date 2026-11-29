@@ -120,6 +120,8 @@ def before_endpoint(_endpoint, ctx), do: {:cont, ctx}
 | `on_response/2` | Just before the response is sent; gets the `Plug.Conn` |
 | `database_hook/4` | Around every insert, update and delete |
 | `sign_in_challenge/3` | Before any sign-in creates a session; can ask for another step first |
+| `sessions_ended/3` | After sign-out or revocation ends sessions (not when they expire) |
+| `check_user/2` | Before a user gets new credentials without signing in, such as OAuth tokens from a refresh token; can refuse, for example a banned user |
 | `branding/1` | When authmk renders its error page or an `Authmk.Emails` email; returns the app's name, logo and colour (see `Authmk.Branding`) |
 
 `sign_in_challenge/3` is how `Authmk.Plugins.TwoFactor` works: it answers

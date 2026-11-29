@@ -168,7 +168,17 @@ after the request, not before.
     hashed.
   * Refresh tokens rotate on every use. A used token still works for
     `refresh_token_reuse_interval` seconds (10), for a client retrying a
-    lost answer. After that, using it again revokes the whole chain.
+    lost answer. After that, using it again revokes the whole chain. A
+    revoked chain stays revoked: the retry window doesn't apply to it.
+  * Refresh tokens belong to the session they came from, through every
+    rotation. When that session ends (sign-out, `/revoke-sessions`, a ban,
+    a directory deactivating the user), its refresh tokens end with it,
+    `offline_access` or not. A session that simply expires leaves them.
+  * Every grant asks the plugins whether the user may still get tokens
+    (`c:Authmk.Plugin.check_user/2`): banned users (`Authmk.Plugins.Admin`)
+    and users their directory deactivated (`Authmk.Plugins.SCIM`) get
+    `invalid_grant`, even from a refresh token whose session expired long
+    ago.
 
 `POST /auth/oauth2/par` takes pushed authorization requests (RFC 9126);
 `require_pushed_authorization_requests: true` makes them mandatory. Clients
@@ -192,7 +202,7 @@ with `"dpop_bound_access_tokens" => true` must use DPoP (RFC 9449).
     they're signed out at once; otherwise they confirm on your
     `logout_page`. When a session ends, clients with a
     `backchannel_logout_uri` are told with a signed logout token, and the
-    access tokens that session gave out end with it.
+    access and refresh tokens that session gave out end with it.
 
 Anyone who can register a client chooses its `jwks_uri` and
 `backchannel_logout_uri`, so authmk only sends requests there over HTTPS,

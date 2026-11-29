@@ -4,6 +4,31 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
+## Next
+
+Security fix for `Authmk.Plugins.OAuthProvider` refresh tokens
+([#1](https://github.com/MudrockSoftware/authmk/issues/1)). Upgrade if you
+issue refresh tokens (the `offline_access` scope).
+
+- Refresh tokens end with the session they came from. Before, signing out,
+  `/revoke-sessions`, a ban or a SCIM deactivation ended that session's
+  access tokens but left its refresh tokens working, so a client could keep
+  getting new access tokens for the user. This changes behaviour: signing
+  out of a session now also ends the `offline_access` refresh tokens it gave
+  out, and the client has to send the user through sign-in again.
+- A refresh token revoked at `/oauth2/revoke` no longer works for
+  `refresh_token_reuse_interval` seconds afterwards.
+- When reuse of an old refresh token ended its chain, sending the same token
+  again at once was taken for a retry and started the chain again. Revoked
+  chains are now deleted, so they stay revoked.
+- Banned users (`Authmk.Plugins.Admin`) and users their directory deactivated
+  (`Authmk.Plugins.SCIM`) get no tokens from any grant, even from a refresh
+  token whose session expired before the ban.
+- New optional plugin callback `c:Authmk.Plugin.check_user/2`: refuse new
+  credentials for a user who may not sign in any more.
+- Back-channel logout also reaches clients that hold only a refresh token
+  from the ended session.
+
 ## 1.2.1
 
 - authmk is MIT licensed throughout. The admin dashboard, its analytics and

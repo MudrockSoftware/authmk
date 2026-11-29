@@ -86,7 +86,7 @@ defmodule Authmk.Plugins.OAuthProvider.Introspection do
          %{} = refresh <- Tokens.find_refresh(ctx, token),
          true <- refresh.oauth_client_id == client.id do
       # The tokens it gave out go with it.
-      Tokens.revoke_family(ctx, refresh.family_id)
+      Tokens.delete_family(ctx, refresh.family_id)
     else
       _done_or_unknown -> :ok
     end

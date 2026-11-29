@@ -182,8 +182,12 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
 
   def find_refresh(_ctx, _token), do: nil
 
-  @doc "Marks a refresh token used, with its access tokens ended."
-  def revoke_refresh(ctx, refresh) do
+  @doc """
+  Marks a refresh token used (`revoked_at`), with its access tokens ended.
+  A used token still works within `refresh_token_reuse_interval`, for a
+  client retrying a lost answer.
+  """
+  def mark_used(ctx, refresh) do
     revoke_access_for(ctx, [to_string(refresh.id)])
 
     with {:ok, _refresh} <-
@@ -191,12 +195,24 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
          do: :ok
   end
 
-  @doc "Ends a whole rotation chain: every refresh token and its access tokens."
-  def revoke_family(ctx, family_id) do
-    family = from(r in Store.module(ctx, :oauth_refresh_token), where: r.family_id == ^family_id)
-    ids = Store.list(ctx, :oauth_refresh_token, select(family, [r], r.id))
+  @doc """
+  Ends a whole rotation chain: deletes every refresh token in it and their
+  access tokens. Deleted, not marked used, so no retry can bring it back.
+  """
+  def delete_family(ctx, family_id) do
+    delete_refresh(ctx, dynamic([r], r.family_id == ^family_id))
+  end
+
+  @doc "Ends the refresh tokens these sessions gave out, and their access tokens."
+  def delete_for_sessions(ctx, session_ids) do
+    delete_refresh(ctx, dynamic([r], r.session_id in ^session_ids))
+  end
+
+  defp delete_refresh(ctx, condition) do
+    query = from(r in Store.module(ctx, :oauth_refresh_token), where: ^condition)
+    ids = Store.list(ctx, :oauth_refresh_token, select(query, [r], r.id))
     revoke_access_for(ctx, Enum.map(ids, &to_string/1))
-    Store.update_all(ctx, :oauth_refresh_token, family, set: [revoked_at: DateTime.utc_now()])
+    _count = Store.delete_all(ctx, :oauth_refresh_token, condition)
     :ok
   end
 

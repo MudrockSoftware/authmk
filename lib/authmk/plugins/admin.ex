@@ -186,6 +186,15 @@ defmodule Authmk.Plugins.Admin do
 
   def database_hook(_event, _model, data, _ctx), do: {:ok, data}
 
+  # Nor new tokens from grants they gave before, like OAuth refresh tokens.
+  # Only reads: an expired ban is cleared at the next sign-in.
+  @impl true
+  def check_user(user, ctx) do
+    if banned?(user),
+      do: {:error, Error.custom(:banned, 403, opts(ctx)[:banned_user_message])},
+      else: :ok
+  end
+
   @doc false
   def create_user(%Context{params: params} = ctx) do
     opts = opts(ctx)
@@ -521,12 +530,17 @@ defmodule Authmk.Plugins.Admin do
   defp check_ban(_ctx, %{banned: false}, attrs), do: {:ok, attrs}
 
   defp check_ban(ctx, user, attrs) do
-    if user.ban_expires && DateTime.before?(user.ban_expires, DateTime.utc_now()) do
+    if banned?(user) do
+      {:error, Error.custom(:banned, 403, opts(ctx)[:banned_user_message])}
+    else
       # The ban is over.
       with {:ok, _user} <- Store.update(ctx, :user, user, unbanned()), do: {:ok, attrs}
-    else
-      {:error, Error.custom(:banned, 403, opts(ctx)[:banned_user_message])}
     end
+  end
+
+  defp banned?(user) do
+    user.banned == true and
+      (is_nil(user.ban_expires) or DateTime.after?(user.ban_expires, DateTime.utc_now()))
   end
 
   defp unbanned, do: %{banned: false, ban_reason: nil, ban_expires: nil}

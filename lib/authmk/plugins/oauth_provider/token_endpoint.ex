@@ -3,7 +3,7 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
   # POST /oauth2/token: the authorization code, refresh token and client
   # credentials grants.
 
-  alias Authmk.{Context, SessionStore, Store}
+  alias Authmk.{Context, Hooks, SessionStore, Store}
   alias Authmk.Plugins.DeviceAuthorization
 
   alias Authmk.Plugins.OAuthProvider.{
@@ -198,7 +198,8 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
   # Refresh tokens rotate: each use gives a new one. A token used again
   # within `refresh_token_reuse_interval` (a retry after a lost answer)
   # still works once more; after that, reuse means a leak, and the whole
-  # chain ends.
+  # chain is deleted. Revoked chains are deleted too, so only rotation
+  # sets `revoked_at` and opens the retry window.
   defp refresh_token(ctx, client, params) do
     opts = opts(ctx)
     refresh = Tokens.find_refresh(ctx, params["refresh_token"])
@@ -216,7 +217,7 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
 
       refresh.revoked_at &&
           DateTime.diff(now, refresh.revoked_at) > opts[:refresh_token_reuse_interval] ->
-        :ok = Tokens.revoke_family(ctx, refresh.family_id)
+        :ok = Tokens.delete_family(ctx, refresh.family_id)
         Errors.json(ctx, "invalid_grant", "The refresh token was already used")
 
       true ->
@@ -255,7 +256,7 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
   end
 
   defp revoke_unless_retry(_ctx, %{revoked_at: %DateTime{}}), do: :ok
-  defp revoke_unless_retry(ctx, refresh), do: Tokens.revoke_refresh(ctx, refresh)
+  defp revoke_unless_retry(ctx, refresh), do: Tokens.mark_used(ctx, refresh)
 
   defp narrowed_scopes(nil, granted), do: {:ok, granted}
 
@@ -291,7 +292,18 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
     end
   end
 
-  defp respond(ctx, client, grant) do
+  # Plugins may refuse a user who can't sign in any more, such as a banned
+  # one, whatever the grant (see `Authmk.Plugin.check_user/2`).
+  defp respond(ctx, client, %{user: user} = grant) do
+    case Hooks.check_user(ctx, user) do
+      :ok -> issue(ctx, client, grant)
+      {:error, _error} -> Errors.json(ctx, "invalid_grant", "The user can't get tokens")
+    end
+  end
+
+  defp respond(ctx, client, grant), do: issue(ctx, client, grant)
+
+  defp issue(ctx, client, grant) do
     grant = Map.put(grant, :dpop_jkt, ctx.private[:dpop_jkt])
 
     case Tokens.issue(ctx, client, grant, opts(ctx)) do

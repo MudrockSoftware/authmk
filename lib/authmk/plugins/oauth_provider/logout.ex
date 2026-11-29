@@ -15,7 +15,7 @@ defmodule Authmk.Plugins.OAuthProvider.Logout do
   alias Authmk.{Background, Context, Cookies, Crypto, SessionStore, Store, Token, URL}
   alias Authmk.OAuth.HTTP
   alias Authmk.Plugins.JWT
-  alias Authmk.Plugins.OAuthProvider.{Claims, Clients, Config}
+  alias Authmk.Plugins.OAuthProvider.{Claims, Clients, Config, Tokens}
 
   @purpose "oauth-logout-request"
   @max_age 600
@@ -111,10 +111,16 @@ defmodule Authmk.Plugins.OAuthProvider.Logout do
       {:redirect,
        URL.endpoint(ctx, "/error", error: "invalid_request", error_description: description), ctx}
 
-  @doc "Ends the sessions' access tokens and tells their clients."
+  @doc """
+  Ends the tokens the sessions gave out, refresh tokens included, and tells
+  their clients. A refresh token keeps the session it came from through
+  every rotation, so the whole chain ends.
+  """
   def sessions_ended(ctx, user_id, sessions) do
     session_ids = Enum.map(sessions, &to_string(&1.id))
     pairs = clients_by_session(ctx, session_ids)
+
+    :ok = Tokens.delete_for_sessions(ctx, session_ids)
 
     _count =
       Store.delete_all(ctx, :oauth_access_token, dynamic([a], a.session_id in ^session_ids))
@@ -129,15 +135,23 @@ defmodule Authmk.Plugins.OAuthProvider.Logout do
     end
   end
 
-  # {client, session id} for clients with a back-channel logout URI.
+  # {client, session id} for clients with a back-channel logout URI, and
+  # an access or refresh token from one of the sessions.
   defp clients_by_session(ctx, session_ids) do
+    Enum.uniq(
+      clients_holding(ctx, :oauth_access_token, session_ids) ++
+        clients_holding(ctx, :oauth_refresh_token, session_ids)
+    )
+  end
+
+  defp clients_holding(ctx, token_model, session_ids) do
     query =
       from(c in Store.module(ctx, :oauth_client),
-        join: a in ^Store.module(ctx, :oauth_access_token),
-        on: a.oauth_client_id == c.id,
-        where: a.session_id in ^session_ids and not is_nil(c.backchannel_logout_uri),
+        join: t in ^Store.module(ctx, token_model),
+        on: t.oauth_client_id == c.id,
+        where: t.session_id in ^session_ids and not is_nil(c.backchannel_logout_uri),
         distinct: true,
-        select: {c, a.session_id}
+        select: {c, t.session_id}
       )
 
     Store.list(ctx, :oauth_client, query)

@@ -205,5 +205,6 @@ Tests here emulate real usage. They are not unit tests.
 - Never write "Unreleased" (or "unreleased", "not yet released") anywhere:
   not in `CHANGELOG.md`, the README, guides or module docs. The docs ship
   as written, so the released version would still say it is unreleased.
-  Put upcoming changes under the next version's heading (`## 1.2.0`), with
-  no status after it.
+  Put upcoming changes under `## Next` in `CHANGELOG.md`, with no status
+  after it, until the developer picks the version; they rename the heading
+  to it (`## 1.2.0`) when releasing. Don't choose a version number yourself.

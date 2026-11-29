@@ -139,6 +139,19 @@ defmodule Authmk.Hooks do
     |> Enum.each(fn module -> :ok = module.sessions_ended(user_id, sessions, ctx) end)
   end
 
+  @doc "Runs `check_user/2` hooks. The first refusal wins."
+  @spec check_user(Context.t(), struct()) :: :ok | {:error, Error.t()}
+  def check_user(%Context{} = ctx, user) do
+    ctx
+    |> hook_modules(:check_user, 2)
+    |> Enum.reduce_while(:ok, fn module, :ok ->
+      case module.check_user(user, ctx) do
+        :ok -> {:cont, :ok}
+        {:error, %Error{} = error} -> {:halt, {:error, error}}
+      end
+    end)
+  end
+
   @doc "Runs `branding/1` hooks. The first that isn't `nil` wins. See `Authmk.Branding`."
   @spec branding(Context.t()) :: map() | nil
   def branding(%Context{} = ctx) do

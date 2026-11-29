@@ -15,7 +15,8 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
       OAuthProvider.create_client(PhoenixApp.Auth, %{
         "client_name" => "Other App",
         "redirect_uris" => [@redirect_uri],
-        "scope" => "openid profile"
+        "grant_types" => ["authorization_code", "refresh_token"],
+        "scope" => "openid profile offline_access"
       })
 
     verifier = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
@@ -30,7 +31,7 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
         response_type: "code",
         client_id: client.client_id,
         redirect_uri: @redirect_uri,
-        scope: "openid profile",
+        scope: "openid profile offline_access",
         code_challenge: challenge,
         code_challenge_method: "S256"
       })
@@ -54,12 +55,8 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
     code = query(json_response(conn, 200)["url"])["code"]
 
     tokens =
-      build_conn()
-      |> put_req_header(
-        "authorization",
-        "Basic " <> Base.encode64(client.client_id <> ":" <> client.client_secret)
-      )
-      |> post("/auth/oauth2/token", %{
+      client
+      |> token(%{
         grant_type: "authorization_code",
         code: code,
         redirect_uri: @redirect_uri,
@@ -74,5 +71,23 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
 
     assert json_response(profile, 200) == %{"name" => "Ada"}
     assert build_conn() |> get("/api/profile") |> response(401)
+
+    # Signing out here ends the other app's tokens too, refresh token included.
+    conn |> recycle() |> from_browser() |> post("/auth/sign-out") |> json_response(200)
+
+    assert client
+           |> token(%{grant_type: "refresh_token", refresh_token: tokens["refresh_token"]})
+           |> json_response(400)
+           |> Map.fetch!("error") == "invalid_grant"
+  end
+
+  # The other app's server, calling the token endpoint with its secret.
+  defp token(client, params) do
+    build_conn()
+    |> put_req_header(
+      "authorization",
+      "Basic " <> Base.encode64(client.client_id <> ":" <> client.client_secret)
+    )
+    |> post("/auth/oauth2/token", params)
   end
 end

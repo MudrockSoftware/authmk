@@ -134,6 +134,14 @@ defmodule Authmk.Plugin do
   @callback sessions_ended(user_id :: term(), sessions :: [struct()], Context.t()) :: :ok
 
   @doc """
+  Whether a user may still get new credentials without signing in again,
+  such as OAuth tokens from a refresh token. Return an error to refuse, for
+  example for a banned or deactivated user. Sign-ins are refused through
+  `database_hook/4` on `:before_create` of a `:session` instead.
+  """
+  @callback check_user(user :: struct(), Context.t()) :: :ok | {:error, Error.t()}
+
+  @doc """
   The app's branding for authmk's pages and emails, or `nil` to keep the
   defaults:
 
@@ -167,6 +175,7 @@ defmodule Authmk.Plugin do
                       send_email_verification: 3,
                       database_hook: 4,
                       sessions_ended: 3,
+                      check_user: 2,
                       branding: 1
 
   defmacro __using__(_opts) do

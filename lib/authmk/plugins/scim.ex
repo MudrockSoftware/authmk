@@ -216,9 +216,19 @@ defmodule Authmk.Plugins.SCIM do
   # sign in.
   @impl true
   def database_hook(:before_create, :session, attrs, ctx) do
+    with :ok <- active(ctx, attrs.user_id), do: {:ok, attrs}
+  end
+
+  def database_hook(_event, _model, data, _ctx), do: {:ok, data}
+
+  # Nor get new tokens from grants they gave before, like OAuth refresh tokens.
+  @impl true
+  def check_user(user, ctx), do: active(ctx, user.id)
+
+  defp active(ctx, user_id) do
     inactive =
       from(l in Store.module(ctx, :scim_user),
-        where: l.user_id == ^attrs.user_id and l.active == false
+        where: l.user_id == ^user_id and l.active == false
       )
 
     if Store.count(ctx, :scim_user, inactive) > 0,
@@ -229,10 +239,8 @@ defmodule Authmk.Plugins.SCIM do
            403,
            "This account was deactivated by your organization"
          )},
-      else: {:ok, attrs}
+      else: :ok
   end
-
-  def database_hook(_event, _model, data, _ctx), do: {:ok, data}
 
   @doc """
   Creates a connection from server code: `organization_id:`, and optionally
