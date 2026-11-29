@@ -85,14 +85,13 @@ defmodule Authmk.Plugins.OAuthProvider.Logout do
   end
 
   defp confirm(%Context{config: config} = ctx, client, redirect) do
-    case Config.opts(ctx)[:logout_page] do
+    case Config.page(ctx, :logout_page) do
       nil ->
         error_page(ctx, "Signing out needs an id_token_hint from this session")
 
       page ->
         data = %{"redirect" => redirect, "exp" => System.system_time(:second) + @max_age}
         signed = Crypto.sign(config, @purpose, JSON.encode!(data))
-        page = if String.starts_with?(page, "/"), do: ctx.base_url <> page, else: page
 
         {:redirect,
          URL.append_query(page, client_id: client && client.client_id, logout_query: signed), ctx}
@@ -161,7 +160,10 @@ defmodule Authmk.Plugins.OAuthProvider.Logout do
   # Background work: see `Authmk.Background`.
   def notify_clients(ctx, user, pairs), do: Enum.each(pairs, &notify(ctx, user, &1))
 
+  # The logout token comes from the client's tenant: its issuer and keys.
   defp notify(ctx, user, {client, session_id}) do
+    ctx = Config.client_context(ctx, client)
+    opts = Config.client_opts(ctx, client)
     now = System.system_time(:second)
 
     claims = %{
@@ -170,12 +172,13 @@ defmodule Authmk.Plugins.OAuthProvider.Logout do
       "iat" => now,
       "exp" => now + 120,
       "jti" => Token.generate(16),
-      "sub" => Claims.subject(user, client, Config.opts(ctx)),
+      "sub" => Claims.subject(user, client, opts),
       "sid" => session_id,
       "events" => %{@event => %{}}
     }
 
-    with {:ok, token} <- JWT.sign_claims(ctx, claims, %{"typ" => "logout+jwt"}) do
+    with {:ok, token} <-
+           JWT.sign_claims(ctx, claims, %{"typ" => "logout+jwt"}, opts[:signing_algorithm]) do
       remote = Config.http_context(ctx, client)
       _response = HTTP.post_form(remote, client.backchannel_logout_uri, %{logout_token: token})
     end

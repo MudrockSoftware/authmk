@@ -53,6 +53,26 @@ defmodule Authmk.Plugins.OAuthProvider do
   do it with the client endpoints. Check access tokens in your APIs with
   `verify_access_token/3`.
 
+  ## Tenants
+
+  One app can be the provider for several tenants (organizations, or
+  realms of your own), each with its own clients, issuer and signing keys.
+  Set authmk's `tenant` option to find a request's tenant, and:
+
+      {Authmk.Plugins.JWT, algorithm: "RS256", tenants: true},
+      {Authmk.Plugins.OAuthProvider,
+       tenants: true,
+       issuer: &MyApp.Auth.issuer/1,
+       endpoint_url: &MyApp.Auth.endpoint_url/2,
+       login_page: &MyApp.Auth.login_page/1,
+       consent_page: "/consent"}
+
+  Clients then belong to a tenant (their `reference_id`), and requests find
+  only their tenant's clients and tokens. Two tenants may each have a
+  client with the same `client_id`. `issuer`, `endpoint_url` and the pages
+  get the context, whose `tenant` says which one; serve the endpoints at
+  your own paths by rewriting requests to authmk's before forwarding them.
+
   ## MCP servers
 
   MCP clients find and use this server on their own:
@@ -110,21 +130,49 @@ defmodule Authmk.Plugins.OAuthProvider do
         resources -> resources
       end)
 
-    if opts[:pairwise_secret] && byte_size(opts[:pairwise_secret]) < 32,
-      do:
-        raise(
-          ArgumentError,
-          "Authmk.Plugins.OAuthProvider: pairwise_secret must be at least 32 bytes"
-        )
+    cond do
+      opts[:pairwise_secret] && byte_size(opts[:pairwise_secret]) < 32 ->
+        raise ArgumentError,
+              "Authmk.Plugins.OAuthProvider: pairwise_secret must be at least 32 bytes"
 
-    opts
+      opts[:tenants] && opts[:client_reference] ->
+        raise ArgumentError,
+              "Authmk.Plugins.OAuthProvider: with tenants, a client's reference_id is its tenant; drop client_reference"
+
+      opts[:tenants] && opts[:client_id_metadata_documents] ->
+        raise ArgumentError,
+              "Authmk.Plugins.OAuthProvider: tenants doesn't support client_id_metadata_documents"
+
+      true ->
+        opts
+    end
   end
 
   @impl true
   def depends_on, do: [JWT]
 
+  # Tenants sign with their own keys, and device codes don't know tenants.
   @impl true
-  def schema(_opts), do: Schema.models()
+  def check_plugins(opts, plugins) do
+    cond do
+      not opts[:tenants] ->
+        :ok
+
+      not (plugins |> List.keyfind(JWT, 0) |> elem(1))[:tenants] ->
+        raise ArgumentError,
+              "Authmk.Plugins.OAuthProvider with tenants needs Authmk.Plugins.JWT with tenants: true"
+
+      List.keymember?(plugins, DeviceAuthorization, 0) ->
+        raise ArgumentError,
+              "Authmk.Plugins.OAuthProvider: tenants doesn't support Authmk.Plugins.DeviceAuthorization"
+
+      true ->
+        :ok
+    end
+  end
+
+  @impl true
+  def schema(opts), do: Schema.models(opts)
 
   @impl true
   def endpoints(opts) do
@@ -290,14 +338,16 @@ defmodule Authmk.Plugins.OAuthProvider do
 
   Options: `:user_id` and `:reference_id` (an organization) own it;
   `skip_consent: true` for your own first-party apps, and `:client_id` to
-  choose their id (to list it in `trusted_clients`).
+  choose their id (to list it in `trusted_clients`). With `tenants`, pass
+  the client's tenant as `:tenant` (it becomes its `reference_id`); a
+  `client_id` taken in that tenant gives `invalid_client_metadata`.
 
   Returns the client's registration, with `client_secret` (for
   confidential clients), which is never shown again.
   """
   @spec create_client(module(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def create_client(auth, metadata, opts \\ []) do
-    ctx = server_ctx(auth)
+    ctx = server_ctx(auth, opts[:tenant])
     owner = Map.new(Keyword.take(opts, [:user_id, :reference_id, :skip_consent, :client_id]))
 
     case Clients.create(ctx, metadata, owner) do
@@ -310,11 +360,11 @@ defmodule Authmk.Plugins.OAuthProvider do
   @doc """
   What a consent page shows about a client: `client_name`, `client_uri`,
   `logo_uri`, `tos_uri`, `policy_uri` and `contacts`. `nil` for unknown or
-  disabled clients.
+  disabled clients. With `tenants`, pass the `tenant:` to look in.
   """
-  @spec public_client(module(), String.t()) :: map() | nil
-  def public_client(auth, client_id),
-    do: ClientEndpoints.public_details(server_ctx(auth), client_id)
+  @spec public_client(module(), String.t(), keyword()) :: map() | nil
+  def public_client(auth, client_id, opts \\ []),
+    do: ClientEndpoints.public_details(server_ctx(auth, opts[:tenant]), client_id)
 
   @doc """
   Checks an access token, for your APIs (resource servers in the same app;
@@ -322,7 +372,8 @@ defmodule Authmk.Plugins.OAuthProvider do
 
   Options: `scopes:` it must have, `resource:` it must be for, and
   `dpop_jkt:` the thumbprint of the key a DPoP proof showed (a DPoP-bound
-  token is refused without it, and a plain one with it).
+  token is refused without it, and a plain one with it). With `tenants`,
+  `tenant:` the token must belong to (`nil`: no tenant).
 
   Returns `{:ok, %{client_id:, user_id:, scopes:, resource:, reference_id:,
   expires_at:, session_id:}}` (no user for client credentials tokens), or
@@ -331,7 +382,7 @@ defmodule Authmk.Plugins.OAuthProvider do
   """
   @spec verify_access_token(module(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def verify_access_token(auth, token, opts \\ []) do
-    ctx = server_ctx(auth)
+    ctx = server_ctx(auth, opts[:tenant])
 
     with {access, client} <- Tokens.find_access(ctx, token),
          :ok <- check_resource(opts[:resource], access.resource),
@@ -365,7 +416,7 @@ defmodule Authmk.Plugins.OAuthProvider do
   defp check_resource(resource, resource), do: :ok
   defp check_resource(_wanted, _resource), do: nil
 
-  defp server_ctx(auth) do
+  defp server_ctx(auth, tenant) do
     config = auth.config()
 
     base_url =
@@ -374,7 +425,7 @@ defmodule Authmk.Plugins.OAuthProvider do
         _dynamic -> nil
       end
 
-    %{Context.new(config) | base_url: base_url}
+    %{Context.new(config) | base_url: base_url, tenant: tenant}
     |> Context.put_private(:oauth_provider_plugin, __MODULE__)
   end
 end

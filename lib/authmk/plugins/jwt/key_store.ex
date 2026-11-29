@@ -6,6 +6,10 @@ defmodule Authmk.Plugins.JWT.KeyStore do
 
   Keys are maps with `:id` (the `kid`), `:public_key` (a JWK as JSON),
   `:private_key` (JSON, or encrypted JSON), `:algorithm` and `:inserted_at`.
+
+  With the plugin's `tenants: true`, keys belong to a tenant: `list/1` returns
+  only the keys of the context's `tenant` (`nil` is a tenant of its own:
+  requests without one), and `insert/2` gets it as `:tenant` in `attrs`.
   """
 
   alias Authmk.Context
@@ -22,10 +26,22 @@ defmodule Authmk.Plugins.JWT.DatabaseKeyStore do
 
   @behaviour Authmk.Plugins.JWT.KeyStore
 
-  alias Authmk.Store
+  import Ecto.Query
+
+  alias Authmk.{Context, Store}
 
   @impl true
-  def list(ctx), do: ctx |> Store.all(:jwks, [], limit: 100) |> Enum.map(&to_map/1)
+  def list(ctx), do: ctx |> Store.all(:jwks, scope(ctx), limit: 100) |> Enum.map(&to_map/1)
+
+  # With tenants (the table then has a tenant column), only the context's
+  # tenant's keys.
+  defp scope(%Context{tenant: tenant} = ctx) do
+    cond do
+      :tenant not in Store.module(ctx, :jwks).__schema__(:fields) -> []
+      is_nil(tenant) -> dynamic([key], is_nil(key.tenant))
+      true -> dynamic([key], key.tenant == ^tenant)
+    end
+  end
 
   @impl true
   def insert(ctx, attrs) do

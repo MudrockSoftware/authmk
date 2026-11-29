@@ -80,6 +80,7 @@ defmodule Authmk.Background do
     args = %{
       "auth" => Atom.to_string(config.auth),
       "base_url" => ctx.base_url,
+      "tenant" => ctx.tenant,
       "job" => Crypto.encrypt(config, @purpose, :erlang.term_to_binary(job))
     }
 
@@ -100,13 +101,13 @@ defmodule Authmk.Background do
   @doc false
   # The Oban worker's half: the job back from its encrypted args.
   @spec decode(map()) :: {:ok, Context.t(), job()} | :error
-  def decode(%{"auth" => auth, "base_url" => base_url, "job" => encrypted}) do
+  def decode(%{"auth" => auth, "base_url" => base_url, "job" => encrypted} = args) do
     auth = String.to_existing_atom(auth)
     config = auth.config()
 
     case Crypto.decrypt(config, @purpose, encrypted) do
       {:ok, binary} ->
-        ctx = %{Context.new(config) | base_url: base_url}
+        ctx = %{Context.new(config) | base_url: base_url, tenant: args["tenant"]}
         {:ok, ctx, :erlang.binary_to_term(binary, [:safe])}
 
       :error ->

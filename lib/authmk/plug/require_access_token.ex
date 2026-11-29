@@ -12,6 +12,9 @@ defmodule Authmk.Plug.RequireAccessToken do
     * `:resource_metadata` - your protected resource metadata URL
       (RFC 9728), sent to clients that need a token, as MCP clients expect
 
+  With the provider's `tenants`, the token must belong to the request's
+  tenant (authmk's `tenant` option).
+
   DPoP-bound tokens (RFC 9449) come as `Authorization: DPoP <token>` with
   a proof for this request's method and URL; pass `:url` when the app sits
   behind a proxy that changes the scheme or host (`fn conn -> url end`).
@@ -46,7 +49,9 @@ defmodule Authmk.Plug.RequireAccessToken do
 
     with {:ok, scheme, token} <- access_token(conn),
          {:ok, jkt} <- dpop(conn, auth, scheme, token, opts),
-         verify_opts = [dpop_jkt: jkt] ++ Keyword.take(opts, [:scopes, :resource]),
+         verify_opts =
+           [dpop_jkt: jkt, tenant: Context.resolve_tenant(auth.config(), conn)] ++
+             Keyword.take(opts, [:scopes, :resource]),
          {:ok, access} <- OAuthProvider.verify_access_token(auth, token, verify_opts),
          {:ok, principal} <- principal(conn, auth, access) do
       user = if access.user_id, do: principal

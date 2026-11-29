@@ -29,9 +29,17 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   end
 
   defp request_params(ctx, params) do
-    if Config.opts(ctx)[:require_pushed_authorization_requests],
+    if par_required?(ctx, params["client_id"]),
       do: error_page(ctx, "invalid_request", "Push the request to /oauth2/par first"),
       else: {:ok, params}
+  end
+
+  # For every client, or for those `client_options` says.
+  defp par_required?(ctx, client_id) do
+    case Clients.fetch(ctx, client_id) do
+      nil -> Config.opts(ctx)[:require_pushed_authorization_requests]
+      client -> Config.client_opts(ctx, client)[:require_pushed_authorization_requests]
+    end
   end
 
   @doc "POST /oauth2/continue: after the sign-in page, with `oauth_query`."
@@ -117,14 +125,12 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   # Signed in, recently enough, and consented: the code. Otherwise the
   # sign-in or consent page, or an error when the client said prompt=none.
   defp proceed(%Context{} = ctx, request) do
-    opts = opts(ctx)
-
     cond do
       needs_sign_in?(ctx, request) and "none" in request.prompt ->
         {:redirect, error_url(request, "login_required", "The user isn't signed in"), ctx}
 
       needs_sign_in?(ctx, request) ->
-        {:redirect, page(ctx, opts[:login_page], request), ctx}
+        {:redirect, page(ctx, :login_page, request), ctx}
 
       not reference_allowed?(ctx, request.client) ->
         {:redirect,
@@ -134,7 +140,7 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
         {:redirect, error_url(request, "consent_required", "The user hasn't consented"), ctx}
 
       needs_consent?(ctx, request) ->
-        {:redirect, page(ctx, opts[:consent_page], request), ctx}
+        {:redirect, page(ctx, :consent_page, request), ctx}
 
       true ->
         issue_code(ctx, request)
@@ -213,7 +219,8 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
       "resource" => request.resource
     }
 
-    {:ok, code} = Verification.create(ctx, @code_purpose, data, opts(ctx)[:code_expires_in])
+    expires_in = Config.client_opts(ctx, request.client)[:code_expires_in]
+    {:ok, code} = Verification.create(ctx, @code_purpose, data, expires_in)
 
     url =
       URL.append_query(request.redirect_uri,
@@ -249,13 +256,14 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
       "signed_in_after" => signed_in_after(request),
       "resource" => request.resource,
       "response_type" => "code",
+      # The request continues only in the tenant it was made in.
+      "tenant" => ctx.tenant,
       "exp" => System.system_time(:second) + @request_max_age
     }
 
     signed = Crypto.sign(config, @request_purpose, JSON.encode!(params))
-    url = if String.starts_with?(page, "/"), do: ctx.base_url <> page, else: page
 
-    URL.append_query(url,
+    URL.append_query(Config.page(ctx, page),
       client_id: request.client_id,
       scope: params["scope"],
       oauth_query: signed
@@ -271,7 +279,8 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   defp signed_request(%Context{config: config, params: params} = ctx) do
     with {:ok, json} <- Crypto.verify(config, @request_purpose, params.oauth_query),
          {:ok, %{"exp" => exp} = request_params} when is_integer(exp) <- JSON.decode(json),
-         true <- exp > System.system_time(:second) do
+         true <- exp > System.system_time(:second),
+         true <- request_params["tenant"] == ctx.tenant do
       parse(ctx, request_params)
     else
       _invalid ->

@@ -34,6 +34,7 @@ defmodule Authmk.Config do
     :account,
     :base_url,
     :base_path,
+    :tenant,
     :app_name,
     :disabled_paths,
     :background,

@@ -36,7 +36,7 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
 
   # A proof binds the tokens to the client's key; some clients must send one.
   defp dpop(%Context{conn: conn} = ctx, client) do
-    case DPoP.verify(ctx, conn, "POST", Authmk.URL.endpoint(ctx, "/oauth2/token")) do
+    case DPoP.verify(ctx, conn, "POST", token_url(ctx)) do
       {:ok, jkt} ->
         {:ok, jkt}
 
@@ -112,7 +112,7 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
 
   # RFC 7523 2.1: the client signs an assertion naming the user it acts for.
   defp jwt_bearer(ctx, client, params) do
-    audiences = [Config.issuer(ctx), Authmk.URL.endpoint(ctx, "/oauth2/token")]
+    audiences = [Config.issuer(ctx), token_url(ctx)]
     scopes = String.split(params["scope"] || "", " ", trim: true)
 
     allowed = Clients.allowed_scopes(ctx, client) -- ["offline_access"]
@@ -306,11 +306,13 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
   defp issue(ctx, client, grant) do
     grant = Map.put(grant, :dpop_jkt, ctx.private[:dpop_jkt])
 
-    case Tokens.issue(ctx, client, grant, opts(ctx)) do
+    case Tokens.issue(ctx, client, grant, Config.client_opts(ctx, client)) do
       {:ok, body} -> {:json, 200, body, Errors.no_store(ctx)}
       {:error, _error} -> Errors.json(ctx, "server_error", nil, 500)
     end
   end
+
+  defp token_url(ctx), do: Config.endpoint_url(ctx, :oauth2_token, "/oauth2/token")
 
   defp opts(ctx), do: Config.opts(ctx)
 end

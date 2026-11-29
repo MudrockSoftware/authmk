@@ -290,6 +290,108 @@ asks for a token with `resource` set to the MCP server's URL. Registration,
 token and user info allow CORS, so this works from a browser too. Each
 protected resource must be one of the provider's `resources`.
 
+## Access tokens as JWTs
+
+With `jwt_access_tokens: true`, every access token is a JWT (RFC 9068)
+that APIs can check alone with the JWKS, not only tokens for a resource.
+Without a resource its `aud` is the client's `client_id`. Add your own
+claims, like roles, with `access_token_claims`:
+
+```elixir
+{Authmk.Plugins.OAuthProvider,
+ jwt_access_tokens: true,
+ access_token_claims: fn %{user: user, client: client, scopes: _scopes, resource: _resource} ->
+   %{"roles" => MyApp.Roles.for(user, client), "aud" => ["account", client.client_id]}
+ end,
+ ...}
+```
+
+`user` is `nil` for client credentials tokens. Protocol claims (`iss`,
+`sub`, `exp`, `client_id`, `scope`...) can't be replaced; `aud` can, except
+in tokens for a resource. The tokens are still stored hashed, so
+revocation and introspection work as for the others.
+
+## Settings per client
+
+`client_options` returns settings for one client, over the provider's:
+
+```elixir
+client_options: fn client, _ctx ->
+  if client.client_id == "legacy-app",
+    do: [signing_algorithm: "RS256", access_token_expires_in: 300],
+    else: []
+end
+```
+
+It may set `:code_expires_in`, `:access_token_expires_in`,
+`:id_token_expires_in`, `:refresh_token_expires_in`,
+`:require_pushed_authorization_requests` and `:signing_algorithm`. A
+signing algorithm must be the JWT plugin's `algorithm` or one of its
+`extra_algorithms`, which get their own keys in the JWKS:
+
+```elixir
+{Authmk.Plugins.JWT, algorithm: "EdDSA", extra_algorithms: ["RS256"]}
+```
+
+## Tenants
+
+One app can be the provider of several tenants, such as organizations or
+realms of your own, each with its own clients, issuer, endpoints and
+signing keys. authmk's `tenant` option says which tenant a request is for;
+the app picks it from the path or host before forwarding to authmk:
+
+```elixir
+use Authmk,
+  tenant: &MyApp.Auth.tenant/1,
+  plugins: [
+    Authmk.Plugins.EmailPassword,
+    {Authmk.Plugins.JWT, algorithm: "RS256", tenants: true},
+    {Authmk.Plugins.OAuthProvider,
+     tenants: true,
+     issuer: &MyApp.Auth.issuer/1,
+     endpoint_url: &MyApp.Auth.endpoint_url/2,
+     login_page: &MyApp.Auth.login_page/1,
+     consent_page: &MyApp.Auth.consent_page/1}
+  ],
+  ...
+
+def tenant(conn), do: conn.private[:realm]
+def issuer(ctx), do: "https://id.example.com/realms/" <> ctx.tenant
+def endpoint_url(:oauth2_token, ctx), do: issuer(ctx) <> "/token"
+def endpoint_url(_endpoint, _ctx), do: nil
+```
+
+A plug of yours matches `/realms/:realm/...`, puts the realm on the conn
+and rewrites the path to authmk's (`/oauth2/token`, `/jwks`,
+`/.well-known/openid-configuration`...) before calling the auth module.
+`endpoint_url` returns those public URLs (`nil` keeps authmk's), so
+discovery advertises them and DPoP proofs and client assertions are
+checked against them.
+
+With `tenants: true`:
+
+  * Clients belong to a tenant: their `reference_id`. Create them with
+    `create_client(MyApp.Auth, metadata, tenant: "acme")`; clients created
+    through the endpoints belong to the request's tenant. A `client_id` is
+    unique per tenant, so two tenants may each have their own `grafana`.
+    Run `mix authmk.gen.migration`: the clients table's unique index changes.
+  * A request finds only its tenant's clients, access tokens and refresh
+    tokens. Introspection, revocation, user info and `verify_access_token/3`
+    (`tenant:`) treat other tenants' tokens as unknown.
+  * The sign-in and consent pages must post `oauth_query` back within the
+    tenant (to `/oauth2/continue` and `/oauth2/consent` with the tenant
+    set): a request only continues in the tenant it was made in.
+  * The JWT plugin's `tenants: true` keeps signing keys per tenant (a
+    `tenant` column on its table), and `/jwks` serves only the request's
+    tenant's keys. Tokens for a client, and its back-channel logout tokens,
+    are signed by the client's tenant, with its issuer.
+  * Users are not per tenant: one account may use clients of several
+    tenants. Limit who may sign in to a tenant's clients with
+    `reference_access`.
+
+`client_reference`, `client_id_metadata_documents` and
+`Authmk.Plugins.DeviceAuthorization` aren't supported with tenants yet.
+
 ## Devices and CLIs
 
 Add `Authmk.Plugins.DeviceAuthorization` for the device code grant (RFC

@@ -5,6 +5,18 @@ defmodule Authmk.Plugins.JWT.Options do
 
   @schema NimbleOptions.new!(
             algorithm: [type: {:in, @algorithms}, default: "EdDSA", doc: "The signing algorithm."],
+            extra_algorithms: [
+              type: {:list, {:in, @algorithms}},
+              default: [],
+              doc:
+                "More algorithms to sign with when a caller asks for one, like the OAuth provider for a client that wants RS256 next to a default of EdDSA. Each gets its own keys, all in the JWKS. Not with `sign` or `remote_jwks_url`."
+            ],
+            tenants: [
+              type: :boolean,
+              default: false,
+              doc:
+                "Keep keys per tenant (the context's `tenant`, from authmk's `tenant` option): each tenant signs with its own keys and its JWKS lists only them. Adds a `tenant` column to the keys table. A custom `key_store` gets the tenant on the context, and as `:tenant` in `insert/2`'s attrs. Not with `remote_jwks_url`."
+            ],
             expires_in: [type: :pos_integer, default: 900, doc: "Seconds a token lasts."],
             issuer: [type: :string, doc: "The `iss` claim. Defaults to the base URL."],
             audience: [

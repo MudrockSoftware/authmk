@@ -45,9 +45,12 @@ defmodule Authmk.Plugins.OAuthProvider.Claims do
     Map.merge(custom(user, client, scopes, opts), standard)
   end
 
-  @doc "Drops protocol claims from claims an app supplies."
-  def without_protected(claims),
-    do: claims |> Map.new(fn {key, value} -> {to_string(key), value} end) |> Map.drop(@protected)
+  @doc "Drops protocol claims from claims an app supplies, except those `allowed`."
+  def without_protected(claims, allowed \\ []) do
+    claims
+    |> Map.new(fn {key, value} -> {to_string(key), value} end)
+    |> Map.drop(@protected -- allowed)
+  end
 
   defp custom(user, client, scopes, opts) do
     case opts[:claims] do

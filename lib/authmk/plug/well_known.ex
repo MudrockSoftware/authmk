@@ -104,7 +104,9 @@ defmodule Authmk.Plug.WellKnown do
         _unknown_host -> nil
       end
 
-    %{Context.new(config) | conn: conn, base_url: base_url}
+    tenant = Context.resolve_tenant(config, conn)
+
+    %{Context.new(config) | conn: conn, base_url: base_url, tenant: tenant}
     |> Context.put_private(:oauth_provider_plugin, OAuthProvider)
   end
 

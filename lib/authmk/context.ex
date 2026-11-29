@@ -5,6 +5,8 @@ defmodule Authmk.Context do
   * `config`: the auth module's `Authmk.Config`
   * `conn`: the `Plug.Conn`, or `nil` for calls made from server code
   * `base_url`: the app's public URL for this request (see `Authmk.BaseURL`)
+  * `tenant`: the tenant the request is for, from the `tenant` option, or
+    `nil`. Server-side calls set it themselves.
   * `endpoint`: the `Authmk.Endpoint` being served, or `nil`
   * `params`: validated params, with atom keys
   * `raw_params`: params as received, with string keys
@@ -20,6 +22,7 @@ defmodule Authmk.Context do
     :config,
     :conn,
     :base_url,
+    :tenant,
     :endpoint,
     :session,
     :user,
@@ -38,6 +41,25 @@ defmodule Authmk.Context do
   """
   @spec new(Config.t()) :: t()
   def new(config), do: %__MODULE__{config: config}
+
+  @doc """
+  The tenant of a request: what the `tenant` option's function returns
+  for `conn`, or `nil` without one. Raises unless it is a string or `nil`.
+  """
+  @spec resolve_tenant(Config.t(), Plug.Conn.t() | nil) :: String.t() | nil
+  def resolve_tenant(%{tenant: nil}, _conn), do: nil
+  def resolve_tenant(_config, nil), do: nil
+
+  def resolve_tenant(%{tenant: resolve}, conn) do
+    case resolve.(conn) do
+      tenant when is_binary(tenant) or is_nil(tenant) ->
+        tenant
+
+      other ->
+        raise ArgumentError,
+              "the tenant function must return a string or nil, got: #{inspect(other)}"
+    end
+  end
 
   @doc "Sets a cookie on the response."
   @spec put_cookie(t(), String.t(), String.t(), keyword()) :: t()

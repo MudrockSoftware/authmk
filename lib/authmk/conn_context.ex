@@ -12,8 +12,12 @@ defmodule Authmk.ConnContext do
     config = Config.fetch!(auth)
 
     case BaseURL.resolve(config, conn) do
-      {:ok, base_url} -> {:ok, %Context{config: config, conn: conn, base_url: base_url}}
-      {:error, _invalid_host} -> :invalid_host
+      {:ok, base_url} ->
+        tenant = Context.resolve_tenant(config, conn)
+        {:ok, %Context{config: config, conn: conn, base_url: base_url, tenant: tenant}}
+
+      {:error, _invalid_host} ->
+        :invalid_host
     end
   end
 end

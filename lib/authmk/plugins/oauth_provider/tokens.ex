@@ -1,7 +1,9 @@
 defmodule Authmk.Plugins.OAuthProvider.Tokens do
   @moduledoc false
   # Access, refresh and ID tokens. Access and refresh tokens are random and
-  # stored hashed; ID tokens are JWTs signed with the JWT plugin's keys.
+  # stored hashed; ID tokens are JWTs signed with the JWT plugin's keys, and
+  # so are access tokens for a resource or with `jwt_access_tokens` (their
+  # hash is stored too).
 
   import Ecto.Query
 
@@ -15,9 +17,12 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
   `grant`: `:scopes`, and for users `:user`, `:session_id`, `:nonce`,
   `:auth_time`, and when rotating a refresh token `:family_id` and
   `:refresh_scopes` (what the chain was granted, which a narrower request
-  doesn't change).
+  doesn't change). `opts` are the client's (`Config.client_opts/2`).
+  Tokens are signed for the client's tenant.
   """
   def issue(ctx, client, grant, opts) do
+    ctx = Config.client_context(ctx, client)
+
     refresh_scopes = grant[:refresh_scopes] || grant.scopes
 
     refresh? =
@@ -55,20 +60,22 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
   end
 
   defp access_token_value(ctx, client, grant, opts) do
-    case grant[:resource] do
-      nil -> {:ok, Token.generate(32)}
-      _resource -> jwt_access_token(ctx, client, grant, opts)
-    end
+    if grant[:resource] || opts[:jwt_access_tokens],
+      do: jwt_access_token(ctx, client, grant, opts),
+      else: {:ok, Token.generate(32)}
   end
 
-  # RFC 9068.
+  # RFC 9068. The app's claims come first, so protocol claims win; `aud`
+  # is the app's to set unless the token is for a resource.
   defp jwt_access_token(ctx, client, grant, opts) do
     now = System.system_time(:second)
+    custom = access_token_claims(client, grant, opts)
+    audience = grant[:resource] || Map.get(custom, "aud", client.client_id)
 
-    claims =
+    protocol =
       %{
         "iss" => Config.issuer(ctx),
-        "aud" => grant.resource,
+        "aud" => audience,
         # The client can read this token, so a pairwise client gets its
         # pairwise subject here too, never the user's id.
         "sub" =>
@@ -79,11 +86,25 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
         "exp" => now + opts[:access_token_expires_in],
         "jti" => Token.generate(16),
         "sid" => grant[:session_id],
+        "auth_time" => grant[:auth_time] && DateTime.to_unix(grant.auth_time),
         "cnf" => grant[:dpop_jkt] && %{"jkt" => grant.dpop_jkt}
       }
       |> Map.reject(fn {_key, value} -> is_nil(value) end)
 
-    JWT.sign_claims(ctx, claims, %{"typ" => "at+jwt"})
+    claims = custom |> Map.delete("aud") |> Map.merge(protocol)
+    JWT.sign_claims(ctx, claims, %{"typ" => "at+jwt"}, opts[:signing_algorithm])
+  end
+
+  defp access_token_claims(client, grant, opts) do
+    case opts[:access_token_claims] do
+      nil ->
+        %{}
+
+      claims ->
+        %{user: grant[:user], client: client, scopes: grant.scopes, resource: grant[:resource]}
+        |> claims.()
+        |> Claims.without_protected(~w(aud))
+    end
   end
 
   defp access_attrs(token, client, grant, refresh, opts) do
@@ -154,7 +175,7 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
         })
         |> Map.reject(fn {_key, value} -> is_nil(value) end)
 
-      JWT.sign_claims(ctx, claims)
+      JWT.sign_claims(ctx, claims, %{}, opts[:signing_algorithm])
     else
       {:ok, nil}
     end
@@ -162,9 +183,10 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
 
   defp maybe_id_token(_ctx, _client, _grant, _opts), do: {:ok, nil}
 
-  @doc "A live access token and its client, or `nil`."
+  @doc "A live access token of the request's tenant and its client, or `nil`."
   def find_access(ctx, token) when is_binary(token) do
     with %{} = access <- Store.get_by(ctx, :oauth_access_token, token: Token.hash(token)),
+         true <- Clients.same_tenant?(ctx, access),
          true <- DateTime.after?(access.expires_at, DateTime.utc_now()),
          %{disabled: false} = client <-
            Store.get_by(ctx, :oauth_client, id: access.oauth_client_id) do
@@ -176,9 +198,11 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
 
   def find_access(_ctx, _token), do: nil
 
-  @doc "A refresh token by value, used or not, or `nil`."
-  def find_refresh(ctx, token) when is_binary(token),
-    do: Store.get_by(ctx, :oauth_refresh_token, token: Token.hash(token))
+  @doc "A refresh token of the request's tenant by value, used or not, or `nil`."
+  def find_refresh(ctx, token) when is_binary(token) do
+    refresh = Store.get_by(ctx, :oauth_refresh_token, token: Token.hash(token))
+    if refresh && Clients.same_tenant?(ctx, refresh), do: refresh
+  end
 
   def find_refresh(_ctx, _token), do: nil
 

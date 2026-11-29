@@ -3,7 +3,7 @@ defmodule Authmk.Plugins.OAuthProvider.Userinfo do
   # GET/POST /oauth2/userinfo: the user's claims, for an access token with
   # the openid scope.
 
-  alias Authmk.{Context, Store, URL}
+  alias Authmk.{Context, Store}
   alias Authmk.Plugins.OAuthProvider.{Claims, Clients, Config, DPoP, Tokens}
 
   def userinfo(%Context{} = ctx) do
@@ -36,7 +36,13 @@ defmodule Authmk.Plugins.OAuthProvider.Userinfo do
 
   defp check_binding(%Context{conn: conn} = ctx, :dpop, token, %{dpop_jkt: jkt})
        when is_binary(jkt) do
-    case DPoP.verify(ctx, conn, conn.method, URL.endpoint(ctx, "/oauth2/userinfo"), token) do
+    case DPoP.verify(
+           ctx,
+           conn,
+           conn.method,
+           Config.endpoint_url(ctx, :oauth2_userinfo, "/oauth2/userinfo"),
+           token
+         ) do
       {:ok, ^jkt} -> :ok
       _invalid -> :error
     end

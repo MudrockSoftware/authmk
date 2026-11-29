@@ -72,7 +72,14 @@ defmodule Authmk.Router do
          :not_preflight <- preflight(conn, config),
          {:ok, base_url} <- BaseURL.resolve(config, conn),
          {endpoint, path_params} <- find_endpoint(config, conn) do
-      serve(conn, %Context{config: config, conn: conn, base_url: base_url}, endpoint, path_params)
+      ctx = %Context{
+        config: config,
+        conn: conn,
+        base_url: base_url,
+        tenant: Context.resolve_tenant(config, conn)
+      }
+
+      serve(conn, ctx, endpoint, path_params)
     else
       {:preflight, conn} -> conn
       {:page_file, conn} -> conn

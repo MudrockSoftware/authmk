@@ -58,6 +58,11 @@ defmodule Authmk.Options.Schemas do
                       doc:
                         "Versioned secrets for rotation, newest first. Defaults to `AUTHMK_SECRETS`."
                     ],
+                    tenant: [
+                      type: {:fun, 1},
+                      doc:
+                        "`fn conn -> tenant_id | nil end`: the tenant a request is for, such as an organization picked by the path or host. It is on the context as `tenant`, for plugins that keep data per tenant (`Authmk.Plugins.OAuthProvider` and `Authmk.Plugins.JWT` with `tenants: true`). It must return a string or `nil`."
+                    ],
                     app_name: [type: :string, default: "authmk"],
                     social_providers: [
                       type: :keyword_list,

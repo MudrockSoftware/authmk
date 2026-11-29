@@ -22,6 +22,12 @@ defmodule Authmk.Plugins.JWT do
   so the tokens they signed still verify. With `sign` and
   `remote_jwks_url`, keys live somewhere else (a KMS).
 
+  With `extra_algorithms`, other plugins may ask for a token signed with
+  one of those instead of `algorithm` (the OAuth provider does, for clients
+  with their own `signing_algorithm`). With `tenants: true`, each tenant
+  (`Authmk.Context`'s `tenant`) has its own keys, and `/jwks` lists only the
+  keys of the request's tenant.
+
   Check tokens in Elixir with `verify/2`.
 
   ## Options
@@ -44,26 +50,43 @@ defmodule Authmk.Plugins.JWT do
   def init(opts) do
     opts = NimbleOptions.validate!(opts, Options.schema())
 
-    if opts[:remote_jwks_url] && is_nil(opts[:sign]),
-      do:
-        raise(
-          ArgumentError,
-          "Authmk.Plugins.JWT: remote_jwks_url needs `sign`, to sign with the remote keys"
-        )
+    cond do
+      opts[:remote_jwks_url] && is_nil(opts[:sign]) ->
+        raise ArgumentError,
+              "Authmk.Plugins.JWT: remote_jwks_url needs `sign`, to sign with the remote keys"
 
-    opts
+      opts[:extra_algorithms] != [] and (opts[:sign] || opts[:remote_jwks_url]) ->
+        raise ArgumentError,
+              "Authmk.Plugins.JWT: extra_algorithms needs keys made here, not `sign` or remote_jwks_url"
+
+      opts[:tenants] && opts[:remote_jwks_url] ->
+        raise ArgumentError,
+              "Authmk.Plugins.JWT: tenants needs keys made here, not remote_jwks_url"
+
+      true ->
+        opts
+    end
   end
 
   @impl true
-  def schema(_opts) do
+  def schema(opts) do
+    tenant = if opts[:tenants], do: [tenant: [type: :string, index: true, input: false]], else: []
+
     %{
       jwks: [
         plural: "jwks",
-        fields: [
-          public_key: [type: :text, required: true, input: false],
-          private_key: [type: :text, required: true, returned: false, redact: true, input: false],
-          algorithm: [type: :string, required: true, input: false]
-        ]
+        fields:
+          [
+            public_key: [type: :text, required: true, input: false],
+            private_key: [
+              type: :text,
+              required: true,
+              returned: false,
+              redact: true,
+              input: false
+            ],
+            algorithm: [type: :string, required: true, input: false]
+          ] ++ tenant
       ]
     }
   end
@@ -120,13 +143,21 @@ defmodule Authmk.Plugins.JWT do
 
   @doc """
   Checks a token from this app: signed by one of its published keys (or the
-  remote JWKS) with the configured algorithm, not expired, and with the
+  remote JWKS) with one of its algorithms, not expired, and with the
   expected issuer and audience. Returns the claims.
+
+  With `tenants: true`, pass the `tenant:` whose keys signed it.
   """
-  @spec verify(module(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def verify(auth, token) do
+  @spec verify(module(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def verify(auth, token, verify_opts \\ []) do
     config = auth.config()
-    ctx = %{Context.new(config) | base_url: server_base_url(config)}
+
+    ctx = %{
+      Context.new(config)
+      | base_url: server_base_url(config),
+        tenant: verify_opts[:tenant]
+    }
+
     opts = opts(ctx)
 
     with {:ok, claims} <- verified_claims(ctx, token),
@@ -145,9 +176,9 @@ defmodule Authmk.Plugins.JWT do
     opts = opts(ctx)
 
     with {:ok, kid} <- kid(token),
-         {:ok, jwk} <- verification_key(ctx, opts, kid),
+         {:ok, jwk, algorithm} <- verification_key(ctx, opts, kid),
          {true, %JOSE.JWT{fields: claims}, _jws} <-
-           JOSE.JWT.verify_strict(jwk, [opts[:algorithm]], token) do
+           JOSE.JWT.verify_strict(jwk, [algorithm], token) do
       {:ok, claims}
     else
       _invalid -> :error
@@ -159,15 +190,31 @@ defmodule Authmk.Plugins.JWT do
   def verified_claims(_ctx, _token), do: :error
 
   @doc false
-  # Signs `claims` as they are, with this app's current key.
+  # Signs `claims` as they are, with this app's current key for
+  # `algorithm` (one of `algorithms/1`; `nil` for the default).
   # `header` adds JOSE header fields, like `typ`.
-  @spec sign_claims(Context.t(), map(), map()) :: {:ok, String.t()} | {:error, Error.t()}
-  def sign_claims(ctx, claims, header \\ %{}), do: sign(ctx, opts(ctx), claims, header)
+  @spec sign_claims(Context.t(), map(), map(), String.t() | nil) ::
+          {:ok, String.t()} | {:error, Error.t()}
+  def sign_claims(ctx, claims, header \\ %{}, algorithm \\ nil) do
+    opts = opts(ctx)
+    algorithm = algorithm || opts[:algorithm]
+
+    if algorithm in all_algorithms(opts),
+      do: sign(ctx, opts, claims, header, algorithm),
+      else: raise(ArgumentError, "Authmk.Plugins.JWT has no #{inspect(algorithm)} keys")
+  end
 
   @doc false
-  # The signing algorithm and where the public keys are, for metadata.
+  # The default signing algorithm, for metadata.
   @spec algorithm(Context.t()) :: String.t()
   def algorithm(ctx), do: opts(ctx)[:algorithm]
+
+  @doc false
+  # Every algorithm tokens may be signed with: the default first.
+  @spec algorithms(Context.t()) :: [String.t()]
+  def algorithms(ctx), do: all_algorithms(opts(ctx))
+
+  defp all_algorithms(opts), do: Enum.uniq([opts[:algorithm] | opts[:extra_algorithms]])
 
   @doc false
   @spec jwks_url(Context.t()) :: String.t()
@@ -196,7 +243,7 @@ defmodule Authmk.Plugins.JWT do
         "exp" => now + opts[:expires_in]
       })
 
-    sign(ctx, opts, claims)
+    sign(ctx, opts, claims, %{}, opts[:algorithm])
   end
 
   defp payload(ctx, opts, subject) do
@@ -208,12 +255,12 @@ defmodule Authmk.Plugins.JWT do
       else: ctx |> Serializer.user(subject.user) |> JSON.encode!() |> JSON.decode!()
   end
 
-  defp sign(ctx, opts, claims, header \\ %{}) do
+  defp sign(ctx, opts, claims, header, algorithm) do
     case opts[:sign] do
       nil ->
-        with {:ok, key} <- Keys.current(ctx, opts) do
+        with {:ok, key} <- Keys.current(ctx, opts, algorithm) do
           jwk = Keys.private_jwk(ctx, key, opts)
-          header = Map.merge(header, %{"alg" => opts[:algorithm], "kid" => key.id})
+          header = Map.merge(header, %{"alg" => algorithm, "kid" => key.id})
 
           {_alg, token} =
             jwk
@@ -242,9 +289,13 @@ defmodule Authmk.Plugins.JWT do
         url -> remote_keys(ctx, url)
       end
 
-    case Enum.find(entries, &(&1["kid"] == kid)) do
-      nil -> :error
-      entry -> {:ok, JOSE.JWK.from_map(entry)}
+    # A key verifies only with its own algorithm, and only with one of ours.
+    with %{} = entry <- Enum.find(entries, &(&1["kid"] == kid)),
+         algorithm = entry["alg"] || opts[:algorithm],
+         true <- algorithm in all_algorithms(opts) do
+      {:ok, JOSE.JWK.from_map(entry), algorithm}
+    else
+      _unknown -> :error
     end
   end
 

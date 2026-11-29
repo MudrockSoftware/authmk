@@ -3,12 +3,18 @@ defmodule Authmk.Plugins.OAuthProvider.Schema do
   # The provider's models. Lists (redirect URIs, scopes, grant types) are
   # space-separated text: none of their values can hold a space.
 
-  def models do
+  # With tenants, a client_id is unique per tenant (`reference_id`), not
+  # across the app.
+  def models(opts) do
+    tenants = opts[:tenants] == true
+
     %{
       oauth_client: [
         plural: "oauth_clients",
+        indexes:
+          if(tenants, do: [[columns: [:reference_id, :client_id], unique: true]], else: []),
         fields: [
-          client_id: [type: :string, required: true, unique: true, input: false],
+          client_id: [type: :string, required: true, unique: not tenants, input: false],
           # SHA-256 of the secret; public clients have none.
           client_secret: [type: :string, returned: false, redact: true, input: false],
           name: [type: :string],
@@ -38,8 +44,9 @@ defmodule Authmk.Plugins.OAuthProvider.Schema do
           software_version: [type: :string],
           software_statement: [type: :text],
           user_id: [references: :user, on_delete: :delete_all, index: true, input: false],
-          # An organization's id, or your own grouping. Without a foreign key.
-          reference_id: [type: :string, index: true, input: false],
+          # An organization's id, or your own grouping (with tenants, the
+          # tenant). Without a foreign key.
+          reference_id: [type: :string, index: not tenants, input: false],
           # JSON
           metadata: [type: :text],
           # For clients from client ID metadata documents: when to fetch again.

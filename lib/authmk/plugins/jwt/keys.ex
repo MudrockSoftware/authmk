@@ -7,13 +7,16 @@ defmodule Authmk.Plugins.JWT.Keys do
 
   @purpose "jwt-private-key"
 
-  @doc "The key to sign with: the newest one in its rotation interval, or a new one."
-  def current(ctx, opts) do
+  @doc """
+  The key to sign with for `algorithm`: the newest one in its rotation
+  interval, or a new one. Key stores see the tenant on the context.
+  """
+  def current(ctx, opts, algorithm) do
     case Enum.find(
            opts[:key_store].list(ctx),
-           &(&1.algorithm == opts[:algorithm] and fresh?(&1, opts))
+           &(&1.algorithm == algorithm and fresh?(&1, opts))
          ) do
-      nil -> create(ctx, opts)
+      nil -> create(ctx, opts, algorithm)
       key -> {:ok, key}
     end
   end
@@ -43,21 +46,24 @@ defmodule Authmk.Plugins.JWT.Keys do
     |> Map.merge(%{"kid" => key.id, "alg" => key.algorithm, "use" => "sig"})
   end
 
-  defp create(ctx, opts) do
-    jwk = JOSE.JWK.generate_key(key_type(opts[:algorithm]))
+  defp create(ctx, opts, algorithm) do
+    jwk = JOSE.JWK.generate_key(key_type(algorithm))
     {_kty, private} = JOSE.JWK.to_map(jwk)
     {_kty, public} = jwk |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
     private_json = JSON.encode!(private)
 
-    opts[:key_store].insert(ctx, %{
+    attrs = %{
       public_key: JSON.encode!(public),
       private_key:
         if(opts[:encrypt_private_keys],
           do: Crypto.encrypt(ctx.config, @purpose, private_json),
           else: private_json
         ),
-      algorithm: opts[:algorithm]
-    })
+      algorithm: algorithm
+    }
+
+    attrs = if opts[:tenants], do: Map.put(attrs, :tenant, ctx.tenant), else: attrs
+    opts[:key_store].insert(ctx, attrs)
   end
 
   defp key_type("EdDSA"), do: {:okp, :Ed25519}

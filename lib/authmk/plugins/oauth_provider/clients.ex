@@ -3,7 +3,9 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   # OAuth clients: registration (validated like RFC 7591), lookup,
   # authentication at the token endpoint, and redirect URI matching.
 
-  alias Authmk.{Context, Store, Token, URL}
+  import Ecto.Query, only: [from: 2, where: 3]
+
+  alias Authmk.{Context, Store, Token}
   alias Authmk.Plugins.OAuthProvider.{Assertions, ClientMetadataDocuments, Config}
   alias Authmk.Storage.ETS
 
@@ -37,12 +39,14 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   @doc """
   Registers a client from RFC 7591 metadata (string keys). `owner` sets
   `user_id`, `reference_id`, `skip_consent` and (from server code, for
-  first-party apps) `client_id`, which clients can't choose. Returns the
-  client and its secret, shown only now.
+  first-party apps) `client_id`, which clients can't choose. With tenants,
+  the client belongs to the context's tenant, whatever `reference_id`
+  says. Returns the client and its secret, shown only now.
   """
   def create(ctx, metadata, owner \\ %{}) do
     with {:ok, attrs} <- validate(ctx, metadata),
-         {:ok, client_id} <- client_id(owner[:client_id]) do
+         {:ok, client_id} <- client_id(owner[:client_id]),
+         :ok <- client_id_free(ctx, client_id) do
       secret = if uses_secret?(attrs.token_endpoint_auth_method), do: Token.generate(32)
 
       attrs =
@@ -52,6 +56,7 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
           client_secret: secret && Token.hash(secret)
         })
         |> Map.merge(Map.take(owner, [:user_id, :reference_id, :skip_consent]))
+        |> Map.merge(if(tenants?(ctx), do: %{reference_id: ctx.tenant}, else: %{}))
 
       with {:ok, client} <- Store.insert(ctx, :oauth_client, attrs, :internal),
            do: {:ok, client, secret}
@@ -66,6 +71,16 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
       do: {:ok, chosen},
       else: invalid("client_id must be 8 to 255 URL characters")
   end
+
+  # With tenants the unique index has the tenant in it, and databases let
+  # rows without one (NULL) repeat a client_id: checked here too.
+  defp client_id_free(ctx, client_id) do
+    if tenants?(ctx) and load(ctx, client_id),
+      do: invalid("client_id is taken"),
+      else: :ok
+  end
+
+  defp tenants?(ctx), do: Config.opts(ctx)[:tenants] == true
 
   @doc "Changes a client's metadata. Its kind (public or confidential) stays."
   def update(ctx, client, metadata) do
@@ -124,7 +139,25 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
 
   def fetch(_ctx, _client_id), do: nil
 
-  defp load(ctx, client_id), do: Store.get_by(ctx, :oauth_client, client_id: client_id)
+  @doc "A client by its `client_id`, enabled or not, in the request's tenant (with tenants)."
+  def get(ctx, client_id), do: load(ctx, client_id)
+
+  # With tenants, only the request's tenant's clients.
+  defp load(ctx, client_id) do
+    if tenants?(ctx) do
+      query = from(c in Store.module(ctx, :oauth_client), where: c.client_id == ^client_id)
+      Store.one(ctx, :oauth_client, where_tenant(query, ctx.tenant))
+    else
+      Store.get_by(ctx, :oauth_client, client_id: client_id)
+    end
+  end
+
+  @doc "Limits a query on clients, or on records with a `reference_id`, to a tenant."
+  def where_tenant(query, nil), do: where(query, [c], is_nil(c.reference_id))
+  def where_tenant(query, tenant), do: where(query, [c], c.reference_id == ^tenant)
+
+  @doc "Whether a token (or any record with a `reference_id`) is the request's tenant's."
+  def same_tenant?(ctx, record), do: not tenants?(ctx) or record.reference_id == ctx.tenant
 
   # Trusted clients are read on every request of your own apps: kept for a
   # minute on this node.
@@ -133,10 +166,10 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   defp cached(%Context{config: config} = ctx, client_id) do
     table = [table: ETS.table(config.auth)]
 
-    case ETS.get(table, cache_key(client_id)) do
+    case ETS.get(table, cache_key(ctx, client_id)) do
       nil ->
         client = load(ctx, client_id)
-        if client, do: :ok = ETS.put(table, cache_key(client_id), client, @cache_ttl)
+        if client, do: :ok = ETS.put(table, cache_key(ctx, client_id), client, @cache_ttl)
         client
 
       client ->
@@ -145,11 +178,18 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   end
 
   @doc "Drops a client from the cache, after it changed."
-  def forget(%Context{config: config}, client) do
-    ETS.delete([table: ETS.table(config.auth)], cache_key(client.client_id))
+  def forget(%Context{config: config} = ctx, client) do
+    ctx = if tenants?(ctx), do: %{ctx | tenant: client.reference_id}, else: ctx
+    ETS.delete([table: ETS.table(config.auth)], cache_key(ctx, client.client_id))
   end
 
-  defp cache_key(client_id), do: "oauth-client:" <> client_id
+  # The same client_id may name a client in each tenant. The tenant is
+  # encoded so it can't run into the client_id (both may hold colons).
+  defp cache_key(%Context{tenant: tenant} = ctx, client_id) do
+    if tenants?(ctx) and tenant,
+      do: "oauth-client:" <> Base.url_encode64(tenant) <> ":" <> client_id,
+      else: "oauth-client:" <> client_id
+  end
 
   @doc "The scopes a client may ask for: its own, or else the server's."
   def allowed_scopes(ctx, client) do
@@ -208,8 +248,8 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   defp audiences(%Context{endpoint: endpoint} = ctx) do
     issuer = Config.issuer(ctx)
 
-    [issuer, URL.endpoint(ctx, "/oauth2/token")] ++
-      if(endpoint, do: [URL.endpoint(ctx, endpoint.path)], else: [])
+    [issuer, Config.endpoint_url(ctx, :oauth2_token, "/oauth2/token")] ++
+      if(endpoint, do: [Config.endpoint_url(ctx, endpoint.name, endpoint.path)], else: [])
   end
 
   # A body client_id must name the same client as the header.

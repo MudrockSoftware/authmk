@@ -29,6 +29,38 @@ issue refresh tokens (the `offline_access` scope).
 - Back-channel logout also reaches clients that hold only a refresh token
   from the ended session.
 
+One app as the OAuth and OpenID Connect provider of several tenants
+(organizations, or realms of your own), and more control over tokens. All
+of it is opt-in; nothing changes for apps that don't set the new options.
+
+- New `tenant` option, `fn conn -> tenant_id | nil end`: the tenant a
+  request is for. It is on `Authmk.Context` as `tenant`.
+- `Authmk.Plugins.OAuthProvider`, `tenants: true`: clients belong to tenants
+  (their `reference_id`), requests find only their tenant's clients and
+  tokens, and a `client_id` is unique per tenant. `create_client/3`,
+  `public_client/3` and `verify_access_token/3` take `tenant:`, and
+  `Authmk.Plug.RequireAccessToken` checks the request's tenant. Signed
+  sign-in and consent requests (`oauth_query`) only continue in the tenant
+  they were made in. Changes the clients table's indexes: run
+  `mix authmk.gen.migration` if you turn it on.
+- `Authmk.Plugins.JWT`, `tenants: true`: keys per tenant, and `/jwks` lists
+  only the request's tenant's. Adds a `tenant` column to the keys table.
+  `verify/3` takes `tenant:`.
+- `Authmk.Plugins.JWT`, `extra_algorithms`: more algorithms to sign with on
+  request, each with its own keys in the JWKS.
+- `Authmk.Plugins.OAuthProvider`: `issuer`, `login_page`, `consent_page` and
+  `logout_page` may be functions of the context; `endpoint_url` gives the
+  public URLs of endpoints the app serves at its own paths (discovery, and
+  the URLs DPoP proofs and client assertions are checked against).
+- `Authmk.Plugins.OAuthProvider`, `jwt_access_tokens: true`: every access
+  token is a JWT (RFC 9068), not only those for a resource; `aud` is the
+  client unless `access_token_claims` sets one.
+- `Authmk.Plugins.OAuthProvider`, `access_token_claims`: your claims in JWT
+  access tokens, like roles.
+- `Authmk.Plugins.OAuthProvider`, `client_options`: token and code
+  lifetimes, required pushed requests and the signing algorithm per client.
+- JWT access tokens carry `auth_time` when a user signed in.
+
 ## 1.2.1
 
 - authmk is MIT licensed throughout. The admin dashboard, its analytics and

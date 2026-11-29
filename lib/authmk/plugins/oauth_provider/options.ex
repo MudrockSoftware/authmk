@@ -6,16 +6,16 @@ defmodule Authmk.Plugins.OAuthProvider.Options do
   def schema do
     NimbleOptions.new!(
       login_page: [
-        type: :string,
+        type: {:or, [:string, {:fun, 1}]},
         required: true,
         doc:
-          "Your sign-in page. Sign-ins for apps are sent there with `client_id` and `oauth_query`; after signing in, post `oauth_query` to `/oauth2/continue`."
+          "Your sign-in page. Sign-ins for apps are sent there with `client_id` and `oauth_query`; after signing in, post `oauth_query` to `/oauth2/continue`. A function of the context gives a page per request (per tenant)."
       ],
       consent_page: [
-        type: :string,
+        type: {:or, [:string, {:fun, 1}]},
         required: true,
         doc:
-          "Your consent page, sent `client_id`, `scope` and `oauth_query`; it posts the user's answer to `/oauth2/consent`."
+          "Your consent page, sent `client_id`, `scope` and `oauth_query`; it posts the user's answer to `/oauth2/consent`. A string, or a function of the context."
       ],
       scopes: [
         type: {:list, :string},
@@ -23,9 +23,9 @@ defmodule Authmk.Plugins.OAuthProvider.Options do
         doc: "Scopes clients may ask for."
       ],
       logout_page: [
-        type: :string,
+        type: {:or, [:string, {:fun, 1}]},
         doc:
-          "Your page asking users to confirm signing out, for `/oauth2/end-session` requests that can't prove they come from the user's session. It gets `client_id` and `logout_query`, and posts `logout_query` to `/oauth2/end-session/confirm`."
+          "Your page asking users to confirm signing out, for `/oauth2/end-session` requests that can't prove they come from the user's session. It gets `client_id` and `logout_query`, and posts `logout_query` to `/oauth2/end-session/confirm`. A string, or a function of the context."
       ],
       resources: [
         type: {:or, [{:list, :string}, {:fun, 0}]},
@@ -38,7 +38,38 @@ defmodule Authmk.Plugins.OAuthProvider.Options do
         doc:
           "Enables pairwise subject identifiers: clients registered with `subject_type: \"pairwise\"` see a different `sub` for the same user than other sites, so they can't link users. At least 32 bytes; changing it changes every pairwise `sub`."
       ],
-      issuer: [type: :string, doc: "The issuer identifier. Default: the base URL and path."],
+      issuer: [
+        type: {:or, [:string, {:fun, 1}]},
+        doc:
+          "The issuer identifier. Default: the base URL and path. A function of the context gives one per tenant (`ctx.tenant`); tokens, discovery and logout use it. For a client's back-channel logout the context's tenant is the client's."
+      ],
+      endpoint_url: [
+        type: {:fun, 2},
+        doc:
+          "`fn endpoint, ctx -> url | nil end`: the public URL of one of the provider's endpoints, when the app serves them at other paths (rewriting requests to authmk's). Discovery documents advertise it, and DPoP proofs and client assertions are checked against it. `endpoint` is `:oauth2_authorize`, `:oauth2_token`, `:oauth2_userinfo`, `:oauth2_introspect`, `:oauth2_revoke`, `:oauth2_end_session`, `:oauth2_par`, `:oauth2_register`, `:device_code` or `:jwks`. `nil` keeps authmk's URL."
+      ],
+      tenants: [
+        type: :boolean,
+        default: false,
+        doc:
+          "Clients belong to tenants (authmk's `tenant` option; stored as their `reference_id`). A request only finds its own tenant's clients and tokens, a `client_id` is unique per tenant (not across the app), and clients created in a request belong to its tenant. Needs `Authmk.Plugins.JWT` with `tenants: true`, so tenants sign with their own keys. Not with `client_reference`, `client_id_metadata_documents` or `Authmk.Plugins.DeviceAuthorization`. Changes the clients table's indexes: generate a migration."
+      ],
+      jwt_access_tokens: [
+        type: :boolean,
+        default: false,
+        doc:
+          "Make every access token a JWT (RFC 9068), not only those for a `resource`. Without a resource, its `aud` is the client's `client_id`, unless `access_token_claims` sets one. They're stored hashed like the others, so revocation and introspection still work."
+      ],
+      access_token_claims: [
+        type: {:fun, 1},
+        doc:
+          "`fn %{user: user | nil, client: client, scopes: scopes, resource: resource | nil} -> map end`: extra claims for JWT access tokens (`jwt_access_tokens`, or tokens for a resource), like roles. Protocol claims (`iss`, `sub`, `exp`, `client_id`, `scope`...) can't be replaced; `aud` can, except in tokens for a resource."
+      ],
+      client_options: [
+        type: {:fun, 2},
+        doc:
+          "`fn client, ctx -> keyword end`: settings for one client (or its tenant) over the provider's: `:code_expires_in`, `:access_token_expires_in`, `:id_token_expires_in`, `:refresh_token_expires_in`, `:require_pushed_authorization_requests` and `:signing_algorithm` (ID, access and logout tokens; the JWT plugin's `algorithm` or one of its `extra_algorithms`). Called on every grant, so keep it fast."
+      ],
       code_expires_in: [type: :pos_integer, default: 60, doc: "Seconds."],
       access_token_expires_in: [type: :pos_integer, default: 3600, doc: "Seconds."],
       id_token_expires_in: [type: :pos_integer, default: 3600, doc: "Seconds."],

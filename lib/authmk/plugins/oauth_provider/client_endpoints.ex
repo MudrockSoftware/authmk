@@ -36,6 +36,9 @@ defmodule Authmk.Plugins.OAuthProvider.ClientEndpoints do
             from(c in module, where: c.user_id == ^user.id or c.reference_id == ^reference)
         end
 
+      query =
+        if Config.opts(ctx)[:tenants], do: Clients.where_tenant(query, ctx.tenant), else: query
+
       clients = Store.list(ctx, :oauth_client, query)
       {:ok, Enum.map(clients, &Clients.to_metadata/1), ctx}
     end
@@ -144,7 +147,7 @@ defmodule Authmk.Plugins.OAuthProvider.ClientEndpoints do
     reference = reference(ctx)
 
     with :ok <- allowed(ctx, action) do
-      case Store.get_by(ctx, :oauth_client, client_id: client_id) do
+      case Clients.get(ctx, client_id) do
         %{user_id: owner} = client when owner == user.id -> {:ok, client}
         %{reference_id: ^reference} = client when not is_nil(reference) -> {:ok, client}
         _missing_or_others -> {:error, not_found()}
