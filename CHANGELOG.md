@@ -4,7 +4,7 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
-## Next
+## 1.2.2
 
 Security fix for `Authmk.Plugins.OAuthProvider` refresh tokens
 ([#1](https://github.com/MudrockSoftware/authmk/issues/1)). Upgrade if you
