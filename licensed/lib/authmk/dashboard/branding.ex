@@ -18,8 +18,8 @@ defmodule Authmk.Dashboard.Branding do
   `<base URL>/branding/logo`, so pages and emails link to it on your own
   site. SVGs are served so that no script in them can run.
 
-  Like the dashboard, this is licensed separately from authmk (see
-  `Authmk.License`): without a valid licence key outside development,
+  Like the dashboard, this needs a licence key (see `Authmk.License`):
+  without a valid one outside development,
   pages and emails keep authmk's look.
   """
 

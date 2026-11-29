@@ -182,7 +182,7 @@ organization gets one trial and one subscription at a time. Your code asks
 `Authmk.Payments.allowed?(MyApp.Auth, user.id, :projects, 3)`. See the
 payments guide.
 
-An admin dashboard (licensed separately: see License below) mounts in any
+An admin dashboard (it needs a licence key in production: see License below) mounts in any
 Plug or Phoenix router with one line,
 `forward "/admin/auth", Authmk.Dashboard, auth: MyApp.Auth`, to run your
 app's auth: analytics by date range and organization (active users,
@@ -368,10 +368,8 @@ Authmk is an independent project and is not affiliated with Better Auth.
 
 MIT © Mudrock Software LTD. See [LICENSE](https://github.com/MudrockSoftware/authmk/blob/main/LICENSE).
 
-The admin dashboard, its analytics and branding, in `licensed/`, aren't MIT licensed:
-they're source available, under [licensed/LICENSE.md](https://github.com/MudrockSoftware/authmk/blob/main/licensed/LICENSE.md).
-You may read and change them, and use them free in development and tests;
-changes you send back to Mudrock become Mudrock's. They ship in the Hex
+The admin dashboard, its analytics and branding, in `licensed/`, are MIT
+licensed too, and free in development and tests. They ship in the Hex
 package and in every build of authmk; that needs no key as long as you
 don't mount `Authmk.Dashboard`. Running the dashboard in production needs a licence key
 (https://license.mudrock.dev). Without a valid key in `AUTHMK_LICENCE_KEY`,

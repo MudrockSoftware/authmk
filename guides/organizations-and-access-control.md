@@ -72,7 +72,7 @@ It takes `search_value`, `search_field` (`email` or `name`),
 `offset`. `update-user` refuses `id`, `role` and the ban fields: those
 have their own endpoints.
 
-The admin dashboard (`Authmk.Dashboard`, licensed separately) does all of
+The admin dashboard (`Authmk.Dashboard`, which needs a licence key in production) does all of
 this from its Users page, through these same endpoints and checks. Its
 Organizations, Payments and Branding pages need three more statements,
 which the default `admin` role has: `organization: create, update,

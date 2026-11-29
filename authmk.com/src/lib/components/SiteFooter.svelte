@@ -77,8 +77,8 @@
     <div class="border-base-300 text-base-content/70 mt-10 space-y-1 border-t pt-6 text-xs">
       <p>© {year} <a href={site.mudrock} rel="external" class="link link-hover">{site.legalName}</a></p>
       <p>
-        authmk is MIT licensed. The admin dashboard is source available, under
-        <a href="https://github.com/MudrockSoftware/authmk/blob/main/licensed/LICENSE.md" rel="external" class="link">its own licence</a>.
+        authmk is MIT licensed. The admin dashboard needs a
+        <a href={site.licence} rel="external" class="link">licence key</a> in production.
       </p>
     </div>
   </div>

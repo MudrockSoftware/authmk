@@ -1,8 +1,9 @@
 # Licensed features
 
 The admin dashboard (`Authmk.Dashboard`), its analytics and the branding
-plugin (`Authmk.Dashboard.Branding`) live here, separate from the
-MIT-licensed library in `lib/`. See `LICENSE.md`.
+plugin (`Authmk.Dashboard.Branding`) live here, separate from the rest of
+the library in `lib/`. Like all of authmk, they are MIT licensed (see the
+root `LICENSE`), but they need a licence key in production.
 
 - `lib/`: the Elixir side, a Plug that serves the app and its JSON API
   (`Authmk.Dashboard.API`, one module per area under `api/`), its reads

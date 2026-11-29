@@ -1,7 +1,8 @@
 defmodule Authmk.License do
   @moduledoc """
-  The licence key for authmk's licensed features: the admin dashboard and
-  its analytics (everything under `licensed/`, which isn't MIT licensed).
+  The licence key for authmk's licensed features: the admin dashboard, its
+  analytics and branding (everything under `licensed/`). Like the rest of
+  authmk, their code is MIT licensed; the key is what Mudrock sells.
 
   Set it in the environment:
 

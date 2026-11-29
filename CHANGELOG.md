@@ -4,6 +4,13 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
+## 1.2.1
+
+- authmk is MIT licensed throughout. The admin dashboard, its analytics and
+  `Authmk.Dashboard.Branding` (in `licensed/`) are no longer under the Mudrock
+  Source Available License, which is removed. They still need a licence key
+  in `AUTHMK_LICENCE_KEY` in production, as before.
+
 ## 1.2.0
 
 Authorization across organizations and teams. Run `mix authmk.gen.migration`
@@ -35,7 +42,7 @@ from the dashboard is written to the audit log (`dashboard.*` events, with
 the admin as the actor). Run `mix authmk.gen.migration` after upgrading if
 you add `Authmk.Dashboard.Branding` or new fields.
 
-### Dashboard (licensed, see `licensed/LICENSE.md`)
+### Dashboard (needs a licence key in production)
 
 - **Analytics**: active users, sign-ins and sign-ups per day and by method,
   failed sign-ins and why, email verification and second-factor adoption,

@@ -58,8 +58,8 @@ defmodule Authmk.Dashboard do
 
   Signed-out users and others are sent to `/`.
 
-  The dashboard is licensed separately from authmk (see `licensed/` and
-  `Authmk.License`): outside development it needs `AUTHMK_LICENCE_KEY`.
+  The dashboard needs a licence key (see `Authmk.License`): outside
+  development it needs `AUTHMK_LICENCE_KEY`.
   Without a valid key it answers every request, its page, files and API,
   with a 403, and logs why.
   """

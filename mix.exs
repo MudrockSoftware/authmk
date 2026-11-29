@@ -136,8 +136,8 @@ defmodule Authmk.MixProject do
     end
   end
 
-  # licensed/ holds the features under the source-available licence (see
-  # licensed/LICENSE.md); it builds with the rest.
+  # licensed/ holds the features that need a licence key in production
+  # (Authmk.License); it builds with the rest.
   defp elixirc_paths(:test), do: ["lib", "licensed/lib", "test/support", "licensed/test/support"]
   defp elixirc_paths(_), do: ["lib", "licensed/lib"]
 
@@ -236,11 +236,9 @@ defmodule Authmk.MixProject do
 
   defp package do
     [
-      # lib/ is MIT; licensed/ and priv/licensed/ are under licensed/LICENSE.md.
-      licenses: ["MIT", "LicenseRef-Mudrock-Source-Available"],
+      licenses: ["MIT"],
       links: %{"Website" => @homepage_url, "GitHub" => @source_url},
-      files:
-        ~w(lib licensed/lib licensed/LICENSE.md priv/pages priv/licensed priv/js guides .formatter.exs
+      files: ~w(lib licensed/lib priv/pages priv/licensed priv/js guides .formatter.exs
            mix.exs README.md CHANGELOG.md SECURITY.md LICENSE)
     ]
   end

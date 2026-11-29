@@ -31,7 +31,7 @@ defmodule PhoenixAppWeb.Router do
     authmk_routes("/auth", PhoenixApp.Auth)
 
     # authmk's admin dashboard, for users Authmk.Plugins.Admin calls admins.
-    # Licensed separately: in production it needs AUTHMK_LICENCE_KEY.
+    # In production it needs a licence key in AUTHMK_LICENCE_KEY.
     forward "/admin/auth", Authmk.Dashboard, auth: PhoenixApp.Auth
   end
 
