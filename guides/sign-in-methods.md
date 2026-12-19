@@ -46,6 +46,17 @@ and sets the session; with `"trust_device": true`, this browser skips 2FA
 for `trust_device_days` (30). Social sign-in and magic links end in a
 redirect: set `two_factor_page: "/two-factor"` to send users to your page.
 
+A server-rendered page turns 2FA on with `Authmk.run/4` (see
+[Phoenix and LiveView](phoenix-and-liveview.md#controllers)), since a form
+posting straight to `/two-factor/enable` can't show the URI and codes.
+
+Apps with several tenants can give `issuer` and `trust_device_days` as
+functions of the request's context: `issuer: &MyApp.Auth.issuer/1`, with
+`def issuer(ctx), do: MyApp.Tenants.name(ctx.tenant)`. State the app keeps
+about a sign-in in its own hooks (`Authmk.Context.put_sign_in_data/3`)
+travels with the challenge, so the hooks that see the session made by
+`/two-factor/verify-totp` read it with `Authmk.Context.sign_in_data/1`.
+
 Security notes: secrets and codes are stored encrypted. An authenticator
 code works once and a backup code is used up, even under concurrent
 requests. After `max_attempts` (5) wrong codes, or 10 minutes, the user

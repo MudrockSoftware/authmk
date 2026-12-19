@@ -86,6 +86,7 @@ These come from `Authmk.Error.new/2`; `Authmk.Error.codes/0` lists them at runti
 | `invalid_request` | 400 | Give the session's id |
 | `invalid_request` | 4xx | The request couldn't be read |
 | `invalid_token` | 400 | The link or code is invalid or has expired |
+| `method_not_allowed` | 405 | This action needs a POST request |
 | `no_code` | 400 | The provider sent no authorization code |
 | `no_refresh_token` | 400 | This account has no refresh token |
 | `not_found` | 404 | Not found |

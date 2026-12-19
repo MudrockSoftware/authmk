@@ -3,8 +3,9 @@ defmodule Authmk.Plugins.TwoFactor.Options do
 
   @schema NimbleOptions.new!(
             issuer: [
-              type: :string,
-              doc: "The name authenticator apps show. Defaults to the `app_name` option."
+              type: {:or, [:string, {:fun, 1}]},
+              doc:
+                "The name authenticator apps show: a string, or `fn ctx -> name end` (one per tenant, say). Defaults to the `app_name` option."
             ],
             totp_period: [
               type: :pos_integer,
@@ -49,9 +50,10 @@ defmodule Authmk.Plugins.TwoFactor.Options do
               doc: "Wrong codes allowed before the user must sign in again."
             ],
             trust_device_days: [
-              type: :pos_integer,
+              type: {:or, [:pos_integer, {:fun, 1}]},
               default: 30,
-              doc: "Days a trusted device skips 2FA (refreshed on every sign-in)."
+              doc:
+                "Days a trusted device skips 2FA (refreshed on every sign-in): a number, or `fn ctx -> days end`."
             ],
             two_factor_page: [
               type: :string,

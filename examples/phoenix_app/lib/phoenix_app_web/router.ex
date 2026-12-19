@@ -76,6 +76,7 @@ defmodule PhoenixAppWeb.Router do
     pipe_through [:browser, :require_authenticated]
 
     get "/account", PageController, :account
+    post "/account/two-factor", PageController, :enable_two_factor
 
     get "/consent", PageController, :consent
   end

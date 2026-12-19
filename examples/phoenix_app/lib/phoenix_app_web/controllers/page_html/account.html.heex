@@ -12,4 +12,18 @@
     <dt>Two-factor authentication</dt>
     <dd>{if @user.two_factor_enabled, do: "On", else: "Off"}</dd>
   </dl>
+
+  <p :if={@error} role="alert">{Authmk.Error.message_for(@error) || "Something went wrong."}</p>
+
+  <.form
+    :if={!@user.two_factor_enabled}
+    for={%{}}
+    id="enable-two-factor"
+    action={~p"/account/two-factor"}
+    class="mt-4"
+  >
+    <label for="two-factor-password">Your password</label>
+    <input id="two-factor-password" type="password" name="password" required />
+    <button>Turn on two-factor authentication</button>
+  </.form>
 </Layouts.app>

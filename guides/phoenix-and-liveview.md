@@ -81,6 +81,29 @@ def delete(conn, _params), do: conn |> sign_out(MyApp.Auth) |> redirect(to: ~p"/
 authmk's sign-ins (it returns `{:challenge, conn, body}` when a second
 factor is due).
 
+A page that needs what an endpoint answers, which a form posting straight
+to authmk can't show, runs it with `Authmk.run/4`. Turning on two-factor
+authentication without JavaScript, for example:
+
+```elixir
+# POST /account/two-factor, from a form on the account page
+def enable_two_factor(conn, %{"password" => password}) do
+  case Authmk.run(MyApp.Auth, conn, :enable_two_factor, %{"password" => password}) do
+    {:ok, %{totp_uri: uri, backup_codes: codes}, conn} ->
+      render(conn, :two_factor, totp_uri: uri, backup_codes: codes)
+
+    {:error, error, conn} ->
+      conn |> put_flash(:error, error.message) |> redirect(to: ~p"/account")
+  end
+end
+```
+
+It goes through everything a request to the endpoint would: the session
+from the request's cookies, hooks, the origin check, rate limits and
+telemetry. Endpoints that change something run only for a `POST`, `PUT`,
+`PATCH` or `DELETE` request; send the returned conn, which carries the
+cookies the endpoint set.
+
 ## LiveView
 
 LiveViews in an `authmk_live_session` get `@current_user`,

@@ -15,7 +15,19 @@ defmodule PhoenixAppWeb.PageController do
 
   def admin(conn, _params), do: text(conn, "Admins only")
 
-  def account(conn, _params) do
-    render(conn, :account, user: conn.assigns.current_user)
+  def account(conn, params) do
+    render(conn, :account, user: conn.assigns.current_user, error: params["error"])
+  end
+
+  # Turning 2FA on without JavaScript: the page needs the authenticator URI
+  # and backup codes, which only the endpoint's answer has.
+  def enable_two_factor(conn, %{"password" => password}) do
+    case Authmk.run(PhoenixApp.Auth, conn, :enable_two_factor, %{"password" => password}) do
+      {:ok, %{totp_uri: uri, backup_codes: codes}, conn} ->
+        render(conn, :two_factor, totp_uri: uri, backup_codes: codes)
+
+      {:error, error, conn} ->
+        redirect(conn, to: ~p"/account?#{[error: error.code]}")
+    end
   end
 end

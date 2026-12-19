@@ -4,6 +4,27 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
+## Next
+
+Server-rendered pages for what endpoints answer, and two-factor
+authentication for apps with several tenants. Nothing changes for apps that
+don't use the new functions and options.
+
+- New `Authmk.run/4`: runs an endpoint for a request your app serves
+  itself (a controller action behind your own form) and gives you its
+  result, such as `:enable_two_factor`'s authenticator URI and backup codes,
+  which a form posting straight to authmk can't show. It goes through the
+  same session, hooks, origin check, rate limits and telemetry as a request
+  over HTTP, and runs endpoints that change something only for a non-`GET`
+  request.
+- New `Authmk.Context.put_sign_in_data/3` and `sign_in_data/1`: state an app
+  keeps about a sign-in in its hooks. `Authmk.Plugins.TwoFactor` stores it
+  with the challenge, so it is there when the second factor finishes the
+  sign-in on a later request.
+- `Authmk.Plugins.TwoFactor`: `issuer` and `trust_device_days` also take a
+  function of the context, for a value per tenant or request.
+  `/two-factor/get-totp-uri` uses it too.
+
 ## 1.2.2
 
 Security fix for `Authmk.Plugins.OAuthProvider` refresh tokens

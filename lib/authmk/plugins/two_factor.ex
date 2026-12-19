@@ -33,6 +33,11 @@ defmodule Authmk.Plugins.TwoFactor do
   Social sign-in ends in a redirect: set `two_factor_page` to send users to
   your page for the second step.
 
+  A server-rendered page turns 2FA on with `Authmk.run/4`, which gives it
+  the URI and codes. State the app keeps about the sign-in
+  (`Authmk.Context.put_sign_in_data/3`) is stored with the challenge and
+  restored when the second factor finishes it.
+
   | Method | Path | Session |
   |---|---|---|
   | POST | `/two-factor/enable` | required |
@@ -167,9 +172,10 @@ defmodule Authmk.Plugins.TwoFactor do
     two_factor = two_factor(ctx, user)
 
     if two_factor && TrustedDevice.trusted?(ctx, user, two_factor) do
-      {:cont, TrustedDevice.put(ctx, user, two_factor, opts)}
+      {:cont, TrustedDevice.put(ctx, user, two_factor, trust_device_days(ctx, opts))}
     else
-      with {:ok, ctx} <- Challenge.put(ctx, Challenge.new(user, remember_me, "sign_in", opts)) do
+      with {:ok, ctx} <-
+             Challenge.put(ctx, Challenge.new(ctx, user, remember_me, "sign_in", opts)) do
         {:challenge, challenge_body(opts), ctx}
       end
     end
@@ -325,10 +331,12 @@ defmodule Authmk.Plugins.TwoFactor do
   end
 
   defp finish(ctx, %{"kind" => "sign_in"} = data, user, two_factor, opts) do
+    ctx = Challenge.restore_sign_in_data(ctx, data)
+
     with {:ok, ctx} <- Sessions.create(ctx, user, data["remember_me"]) do
       ctx =
         if ctx.params.trust_device and two_factor,
-          do: TrustedDevice.put(ctx, user, two_factor, opts),
+          do: TrustedDevice.put(ctx, user, two_factor, trust_device_days(ctx, opts)),
           else: ctx
 
       {:ok, %{user: Serializer.user(ctx, user)}, ctx}
@@ -373,7 +381,7 @@ defmodule Authmk.Plugins.TwoFactor do
         {:error, Challenge.expired()}
 
       :none ->
-        {:ok, Challenge.new(ctx.user, true, "enable", opts), ctx}
+        {:ok, Challenge.new(ctx, ctx.user, true, "enable", opts), ctx}
     end
   end
 
@@ -459,7 +467,39 @@ defmodule Authmk.Plugins.TwoFactor do
       else: body
   end
 
-  defp issuer(%Context{config: config}, opts), do: opts[:issuer] || config.app_name
+  defp issuer(%Context{config: config} = ctx, opts) do
+    case opts[:issuer] do
+      nil -> config.app_name
+      name when is_binary(name) -> name
+      issuer -> checked(issuer.(ctx), &is_binary/1, "issuer", "a string")
+    end
+  end
+
+  # Days this browser stays trusted (`trust_device_days`).
+  defp trust_device_days(ctx, opts) do
+    case opts[:trust_device_days] do
+      days when is_integer(days) ->
+        days
+
+      days ->
+        checked(
+          days.(ctx),
+          &(is_integer(&1) and &1 > 0),
+          "trust_device_days",
+          "a positive integer"
+        )
+    end
+  end
+
+  defp checked(value, valid?, option, expected) do
+    if valid?.(value),
+      do: value,
+      else:
+        raise(
+          ArgumentError,
+          "the TwoFactor #{option} function must return #{expected}, got: #{inspect(value)}"
+        )
+  end
 
   defp endpoint(name, path, function, opts) do
     Endpoint.new([name: name, method: :post, path: path, handler: {__MODULE__, function}] ++ opts)

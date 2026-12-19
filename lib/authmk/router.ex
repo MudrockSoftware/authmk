@@ -188,28 +188,105 @@ defmodule Authmk.Router do
     end)
   end
 
-  defp serve(conn, %Context{config: config} = ctx, endpoint, path_params) do
+  defp serve(conn, %Context{} = ctx, endpoint, path_params) do
     raw_params = conn.query_params |> Map.merge(conn.body_params) |> Map.merge(path_params)
     {form, raw_params} = Form.read(conn, raw_params)
     ctx = %{ctx | endpoint: endpoint, raw_params: raw_params}
-    metadata = %{auth: config.auth, endpoint: endpoint.name}
     form_check = Form.check(ctx, form)
 
     {ctx, result} =
-      :telemetry.span([:authmk, :endpoint], metadata, fn ->
-        {ctx, result} =
-          case form_check do
-            :ok -> run_safely(ctx)
-            {:error, error} -> {ctx, {:error, error}}
-          end
-
-        {{ctx, result}, Map.put(metadata, :result, elem(result, 0))}
+      measure(ctx, fn ->
+        case form_check do
+          :ok -> run_safely(ctx)
+          {:error, error} -> {ctx, {:error, error}}
+        end
       end)
 
     report_error(ctx, result)
     # A form whose targets were refused is answered as JSON: nowhere is safe.
     form = if form_check == :ok, do: form
     respond(conn, ctx, Form.result(result, form, ctx))
+  end
+
+  # The endpoint's telemetry span around `run`, which returns `{ctx, result}`.
+  defp measure(%Context{config: config, endpoint: endpoint}, run) do
+    metadata = %{auth: config.auth, endpoint: endpoint.name}
+
+    :telemetry.span([:authmk, :endpoint], metadata, fn ->
+      {ctx, result} = run.()
+      {{ctx, result}, Map.put(metadata, :result, elem(result, 0))}
+    end)
+  end
+
+  @doc false
+  # `Authmk.run/4`: the endpoint named `name` for a request the app is
+  # serving itself (a controller action), with `params` instead of the
+  # request's. Everything else is as over HTTP: hooks, origin check, rate
+  # limit, session, telemetry. The app sends the response.
+  @spec run_for_conn(Plug.Conn.t(), module(), atom(), map()) ::
+          {:ok, map(), Plug.Conn.t()}
+          | {:redirect, String.t(), Plug.Conn.t()}
+          | {:json | :html, pos_integer(), term(), Plug.Conn.t()}
+          | {:error, Error.t(), Plug.Conn.t()}
+  def run_for_conn(%Plug.Conn{} = conn, auth, name, params)
+      when is_atom(name) and is_map(params) do
+    config = Config.fetch!(auth)
+    conn = fetch_cookies(conn)
+
+    with {:ok, endpoint} <- named_endpoint(config, name),
+         :ok <- check_method(conn, endpoint),
+         {:ok, base_url} <- BaseURL.resolve(config, conn) do
+      ctx = %Context{
+        config: config,
+        conn: conn,
+        base_url: base_url,
+        tenant: Context.resolve_tenant(config, conn),
+        endpoint: endpoint,
+        raw_params: params
+      }
+
+      {ctx, result} = measure(ctx, fn -> run_safely(ctx) end)
+      report_error(ctx, result)
+      run_result(put_context_response(conn, ctx), result)
+    else
+      {:error, %Error{} = error} -> {:error, error, conn}
+    end
+  end
+
+  defp named_endpoint(config, name) do
+    case Enum.find(config.endpoints, &(&1.name == name)) do
+      nil -> {:error, Error.new(:not_found)}
+      endpoint -> {:ok, endpoint}
+    end
+  end
+
+  # An endpoint that changes something runs only for a request that may
+  # change something, so the origin check applies to it as over HTTP.
+  defp check_method(_conn, %Endpoint{method: :get}), do: :ok
+
+  defp check_method(%Plug.Conn{method: method}, _endpoint)
+       when method in ["GET", "HEAD", "OPTIONS"],
+       do: {:error, Error.custom(:method_not_allowed, 405, "This action needs a POST request")}
+
+  defp check_method(_conn, _endpoint), do: :ok
+
+  defp run_result(conn, result) do
+    case result do
+      {:ok, body, _ctx} -> {:ok, body, conn}
+      {:redirect, url, _ctx} -> {:redirect, url, conn}
+      {:see_other, url, _ctx} -> {:redirect, url, conn}
+      {:html, status, html, _ctx} -> {:html, status, html, conn}
+      {:json, status, body, _ctx} -> {:json, status, body, conn}
+      {:error, error, _ctx} -> {:error, error, conn}
+      {:error, error} -> {:error, error, conn}
+    end
+  end
+
+  defp put_context_response(conn, ctx) do
+    conn
+    |> put_resp_cookies(ctx)
+    |> merge_resp_headers(ctx.resp_headers)
+    |> register_before_send(&Hooks.on_response(&1, ctx))
   end
 
   defp run_safely(%Context{config: config} = ctx) do
@@ -319,12 +396,7 @@ defmodule Authmk.Router do
   defp notify(ctx, error), do: ctx.config.auth.on_api_error(ctx.private[:exception] || error, ctx)
 
   defp respond(conn, ctx, result) do
-    conn =
-      conn
-      |> put_resp_cookies(ctx)
-      |> merge_resp_headers(ctx.resp_headers)
-      |> response_cors(ctx)
-      |> register_before_send(&Hooks.on_response(&1, ctx))
+    conn = conn |> put_context_response(ctx) |> response_cors(ctx)
 
     case result do
       {:ok, body, _ctx} ->

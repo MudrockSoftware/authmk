@@ -21,8 +21,9 @@ defmodule Authmk.Plugins.TwoFactor.TrustedDevice do
     end
   end
 
-  def put(%{config: config} = ctx, user, two_factor, opts) do
-    max_age = opts[:trust_device_days] * 86_400
+  # Trusted for `days` days.
+  def put(%{config: config} = ctx, user, two_factor, days) do
+    max_age = days * 86_400
 
     json =
       JSON.encode!(%{

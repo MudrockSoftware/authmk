@@ -10,16 +10,24 @@ defmodule Authmk.Plugins.TwoFactor.Challenge do
 
   @purpose "two-factor"
 
-  @doc ~s(A new challenge's data. `kind` is "sign_in", or "enable" to turn 2FA on.)
-  def new(user, remember_me, kind, opts) do
+  @doc """
+  A new challenge's data. `kind` is "sign_in", or "enable" to turn 2FA on.
+  The app's sign-in data (`Authmk.Context.put_sign_in_data/3`) goes with it.
+  """
+  def new(ctx, user, remember_me, kind, opts) do
     %{
       "user_id" => to_string(user.id),
       "remember_me" => remember_me,
       "kind" => kind,
       "attempts" => 0,
-      "expires_at" => System.system_time(:second) + opts[:challenge_expires_in]
+      "expires_at" => System.system_time(:second) + opts[:challenge_expires_in],
+      "sign_in_data" => Context.sign_in_data(ctx)
     }
   end
+
+  @doc "The context with the sign-in data the challenge carried."
+  def restore_sign_in_data(ctx, data),
+    do: Context.put_private(ctx, :sign_in_data, data["sign_in_data"] || %{})
 
   @doc "Takes this browser's challenge: `{:ok, data, ctx}` (the cookie deleted), or `:none`."
   def take(%Context{config: config} = ctx) do

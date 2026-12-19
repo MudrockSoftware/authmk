@@ -130,6 +130,13 @@ creates the session (with `Authmk.Sessions.create/3`) once the code is right.
 Your own sign-in endpoints should call `Authmk.Sessions.sign_in/3`, so
 plugins like that one apply to them too.
 
+A challenge can end the sign-in on a later request, so `ctx.private` from
+the first one is gone by then. Keep what you need about the sign-in with
+`Authmk.Context.put_sign_in_data/3` (JSON values, nothing secret) in a
+`sign_in_challenge/3` hook that runs before the challenge (plugins run in
+the order they're listed, the auth module last), and read it with
+`Authmk.Context.sign_in_data/1` where the session is made.
+
 For a check that several of your own endpoints share, give those endpoints a
 `middleware: [{module, function}]` list instead of a hook.
 

@@ -1,0 +1,24 @@
+<Layouts.app flash={@flash}>
+  <h1 class="text-2xl font-semibold">Set up your authenticator app</h1>
+  <p>Add this to your authenticator app (as a QR code, or paste it):</p>
+  <code id="totp-uri" class="break-all">{@totp_uri}</code>
+
+  <p>Save these backup codes. Each works once, if you lose your app:</p>
+  <ul id="backup-codes">
+    <li :for={code <- @backup_codes}>{code}</li>
+  </ul>
+
+  <%!-- Posts straight to authmk, which redirects back to the account page. --%>
+  <form id="confirm-two-factor" method="post" action="/auth/two-factor/verify-totp">
+    <input type="hidden" name="authmk_redirect" value="/account" />
+    <label for="two-factor-code">A code from the app</label>
+    <input
+      id="two-factor-code"
+      name="code"
+      inputmode="numeric"
+      autocomplete="one-time-code"
+      required
+    />
+    <button>Turn it on</button>
+  </form>
+</Layouts.app>

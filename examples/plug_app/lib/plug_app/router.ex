@@ -113,6 +113,37 @@ defmodule PlugApp.Router do
     if conn.halted, do: conn, else: send_resp(conn, 200, "invoices of #{organization_id}")
   end
 
+  # Turning 2FA on from the app's own page, without JavaScript: its form
+  # posts the password here, and the page shows what the endpoint answered.
+  # authmk checks the request's Origin, as for a post to /auth.
+  post "/account/two-factor" do
+    params = %{"password" => conn.body_params["password"]}
+
+    case Authmk.run(PlugApp.Auth, conn, :enable_two_factor, params) do
+      {:ok, %{totp_uri: uri, backup_codes: codes}, conn} ->
+        items = Enum.map_join(codes, "", &"<li>#{Plug.HTML.html_escape(&1)}</li>")
+
+        html = """
+        <!doctype html>
+        <p>Add this to your authenticator app:</p>
+        <code id="totp-uri">#{Plug.HTML.html_escape(uri)}</code>
+        <ul id="backup-codes">#{items}</ul>
+        <form method="post" action="/auth/two-factor/verify-totp">
+          <input type="hidden" name="authmk_redirect" value="/me">
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" required>
+          <button>Turn it on</button>
+        </form>
+        """
+
+        conn |> put_resp_content_type("text/html") |> send_resp(200, html)
+
+      {:error, error, conn} ->
+        conn
+        |> put_resp_header("location", "/sign-in-form?error=#{error.code}")
+        |> send_resp(303, "")
+    end
+  end
+
   # Signs out from the app's own code.
   post "/sign-out" do
     conn

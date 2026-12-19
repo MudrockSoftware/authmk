@@ -13,6 +13,39 @@ defmodule PhoenixAppWeb.TwoFactorTest do
     Base.decode32!(secret, padding: false)
   end
 
+  test "turn 2FA on from the account page, without JavaScript", %{conn: conn} do
+    conn = conn |> from_browser() |> post("/auth/sign-up/email", @user)
+
+    # A wrong password comes back to the account page.
+    wrong =
+      conn |> recycle() |> from_browser() |> post(~p"/account/two-factor", %{password: "no"})
+
+    assert redirected_to(wrong) == "/account?error=invalid_password"
+
+    conn =
+      conn
+      |> recycle()
+      |> from_browser()
+      |> post(~p"/account/two-factor", %{password: @user.password})
+
+    html = html_response(conn, 200)
+    [uri] = Regex.run(~r/otpauth:\/\/[^<"]+/, html)
+    uri = String.replace(uri, "&amp;", "&")
+    assert html =~ ~s(id="backup-codes")
+
+    code = NimbleTOTP.verification_code(secret(uri))
+
+    conn =
+      conn
+      |> recycle()
+      |> from_browser()
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post("/auth/two-factor/verify-totp", "code=#{code}&authmk_redirect=%2Faccount")
+
+    assert redirected_to(conn, 303) == "/account"
+    assert conn |> recycle() |> get(~p"/account") |> html_response(200) =~ "On"
+  end
+
   test "turn 2FA on, then sign in with a code sent by email", %{conn: conn} do
     conn = conn |> from_browser() |> post("/auth/sign-up/email", @user)
 

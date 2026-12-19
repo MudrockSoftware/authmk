@@ -233,6 +233,53 @@ defmodule Authmk do
     end
   end
 
+  @doc """
+  Runs the endpoint named `endpoint` for a request your app is serving
+  itself, such as a controller action behind your own form, and gives you
+  its result to show. Use it when a page needs what an endpoint returns,
+  which a form posting straight to authmk can't show: the authenticator
+  URI and backup codes from `:enable_two_factor`, for example.
+
+  `params` has string keys, as a request's do; the request's own params
+  aren't used. Everything else is as when the endpoint is called over
+  HTTP: the session from the request's cookies, `on_request` and
+  `before_endpoint` hooks, the origin check, rate limits and telemetry.
+  Endpoints that change something (anything but `GET`) run only for a
+  `POST`, `PUT`, `PATCH` or `DELETE` request, so the origin check covers
+  them; a `GET` request gets a `:method_not_allowed` error.
+
+  Cookies and headers the endpoint sets are on the returned conn; send
+  that conn. Returns:
+
+    * `{:ok, body, conn}`: the endpoint's JSON body, as a map with atom
+      keys where the endpoint uses them
+    * `{:redirect, url, conn}`: the endpoint redirects
+    * `{:json, status, body, conn}` and `{:html, status, html, conn}`:
+      protocol answers (OAuth errors, pages)
+    * `{:error, %Authmk.Error{}, conn}`: it failed, or the app has no
+      endpoint by that name (`:not_found`)
+
+  ## Example
+
+      def enable(conn, %{"password" => password}) do
+        case Authmk.run(MyApp.Auth, conn, :enable_two_factor, %{"password" => password}) do
+          {:ok, %{totp_uri: uri, backup_codes: codes}, conn} ->
+            render(conn, :set_up, totp_uri: uri, backup_codes: codes)
+
+          {:error, error, conn} ->
+            conn |> put_flash(:error, error.message) |> redirect(to: ~p"/account")
+        end
+      end
+  """
+  @spec run(module(), Plug.Conn.t(), atom(), map()) ::
+          {:ok, map(), Plug.Conn.t()}
+          | {:redirect, String.t(), Plug.Conn.t()}
+          | {:json | :html, pos_integer(), term(), Plug.Conn.t()}
+          | {:error, Error.t(), Plug.Conn.t()}
+  def run(auth, %Plug.Conn{} = conn, endpoint, params \\ %{})
+      when is_atom(auth) and is_atom(endpoint) and is_map(params),
+      do: Authmk.Router.run_for_conn(conn, auth, endpoint, params)
+
   @doc false
   def missing_callback(auth, callback) do
     Authmk.Log.warning("#{inspect(auth)} doesn't implement #{callback}/2, so no email was sent")
