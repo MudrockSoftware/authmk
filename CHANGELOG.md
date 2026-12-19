@@ -4,7 +4,7 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
-## Next
+## 1.2.3
 
 Server-rendered pages for what endpoints answer, and two-factor
 authentication for apps with several tenants. Nothing changes for apps that
