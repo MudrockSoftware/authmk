@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# Versions as in mise.toml.
+env:
+  OTP_VERSION: "29.1.2"
+  ELIXIR_VERSION: "1.20.4"
+  BUN_VERSION: "1.5.0"
+
 jobs:
   lint:
     name: Lint, coverage and fuzz
@@ -12,8 +18,15 @@ jobs:
     # No MIX_ENV here: lint runs in dev, coverage and fuzz in test (mix.exs `cli/0`).
     steps:
       - uses: actions/checkout@v4
-      # Elixir and Erlang from mise.toml.
-      - uses: jdx/mise-action@v5
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          version-type: strict
+      # mix compile builds the pages and the dashboard with bun.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -31,8 +44,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Elixir, Erlang and bun from mise.toml.
-      - uses: jdx/mise-action@v5
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          version-type: strict
+      # mix compile builds the pages and the dashboard with bun.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Check the pages
         working-directory: assets/pages
         run: bun install --frozen-lockfile && bun run check
@@ -82,8 +102,15 @@ jobs:
         options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      # Elixir and Erlang from mise.toml.
-      - uses: jdx/mise-action@v5
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          version-type: strict
+      # mix compile builds the pages and the dashboard with bun.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -109,8 +136,15 @@ jobs:
         working-directory: examples/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
-      # Elixir and Erlang from mise.toml.
-      - uses: jdx/mise-action@v5
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          version-type: strict
+      # mix compile builds the pages and the dashboard with bun.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - run: mix deps.get
       - run: mix compile --warnings-as-errors
       - run: mix format --check-formatted
