@@ -60,7 +60,7 @@ defmodule Authmk.MixProject do
   def project do
     [
       app: :authmk,
-      version: "1.2.2",
+      version: "1.2.3",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
