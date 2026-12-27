@@ -26,7 +26,7 @@
         <thead><tr><th>Key</th><th>Status</th><th>Permissions</th><th>Last used</th><th>Expires</th><th>Created</th></tr></thead>
         <tbody>
           {#each keys as key (key.id)}
-            {@const state = status(key)}
+            {const state = $derived(status(key))}
             <tr>
               <td>
                 <div class="font-medium">{key.name ?? "Unnamed"}</div>

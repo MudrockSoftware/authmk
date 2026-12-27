@@ -72,7 +72,7 @@
 {#if failure}<Failure error={failure} />{/if}
 
 {#if report}
-  {@const r = report}
+  {const r = $derived(report)}
   <div class="flex flex-col gap-6 {loading ? 'opacity-60' : ''}" aria-busy={loading}>
     {#if r.source === "sessions"}
       <div role="note" class="alert alert-info alert-soft text-sm">

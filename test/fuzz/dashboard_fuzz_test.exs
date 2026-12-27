@@ -43,6 +43,10 @@ defmodule Authmk.DashboardFuzzTest do
     end)
   end
 
+  # Any subset of `keys`, each with a random value. Not `map_of/3` over
+  # `member_of/1`: four keys are too few, it gives up on duplicate keys.
+  defp some_keys(keys), do: optional_map(Map.new(keys, &{&1, json_value()}))
+
   property "date ranges are a range or a message" do
     check all(
             from <- one_of([constant(nil), string(:printable)]),
@@ -69,12 +73,8 @@ defmodule Authmk.DashboardFuzzTest do
     ada = Testing.create_user(Auth, email: "ada@example.com")
 
     check all(
-            fields <-
-              map_of(member_of(["seats", "joined", "name", "x"]), json_value(), max_length: 3),
-            branding <-
-              map_of(member_of(["app_name", "primary_color", "logo", "x"]), json_value(),
-                max_length: 3
-              )
+            fields <- some_keys(["seats", "joined", "name", "x"]),
+            branding <- some_keys(["app_name", "primary_color", "logo", "x"])
           ) do
       conn = api(Auth, :post, "users/#{ada.id}/update", admin, body: %{fields: fields})
       assert conn.status in [200, 400, 422]

@@ -54,7 +54,7 @@
 {#if failure}<div class="mt-4"><Failure error={failure} /></div>{/if}
 
 {#if detail}
-  {@const org = detail.organization}
+  {const org = $derived(detail.organization)}
   <div class="mt-4">
     <PageHeader title={org.name} description="{org.slug} · since {formatDate(org.created_at)}">
       {#snippet actions()}

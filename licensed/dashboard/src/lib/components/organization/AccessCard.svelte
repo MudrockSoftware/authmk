@@ -98,7 +98,7 @@
     {:else}
       <ul class="flex flex-col gap-2">
         {#each rolesAt(level) as role (role.role)}
-          {@const resources = Object.entries(role.permission).sort(([a], [b]) => a.localeCompare(b))}
+          {const resources = $derived(Object.entries(role.permission).sort(([a], [b]) => a.localeCompare(b)))}
           <li class="rounded-box border-base-300 border p-3">
             <div class="flex flex-wrap items-center gap-2">
               <span class="badge badge-primary badge-soft">{role.role}</span>

@@ -50,7 +50,7 @@
 {#if failure}<div class="mt-4"><Failure error={failure} /></div>{/if}
 
 {#if detail}
-  {@const user = detail.user}
+  {const user = $derived(detail.user)}
   <section class="card border-base-300 bg-base-100 mt-4 border">
     <div class="card-body flex-row flex-wrap items-center gap-4">
       <Avatar name={user.name} email={user.email} size="size-14" />

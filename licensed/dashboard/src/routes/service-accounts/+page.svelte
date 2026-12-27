@@ -61,7 +61,7 @@
             <thead><tr><th>Name</th><th>Owner</th><th>Role</th><th>Status</th><th>Credentials</th><th>Last used</th><th>Created</th>{#if can}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>
             <tbody>
               {#each accounts as account (account.id)}
-                {@const state = status(account)}
+                {const state = $derived(status(account))}
                 <tr>
                   <td>
                     <div class="font-medium">{account.name}</div>

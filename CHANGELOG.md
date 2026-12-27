@@ -66,6 +66,9 @@ the fix near the end of this list.
   addresses, in sessions, the audit log and IP allow and block lists too.
   Apps that read the client IP from a proxy header weren't affected.
 - Deployment guide: new section on running in 256 MB of memory.
+- `argon2_elixir` 5.0 and `bcrypt_elixir` 4.0 are allowed next to 4.x and
+  3.x. Both drop the `comeonin` dependency. Hash format is the same, so
+  stored hashes still verify.
 
 ## 1.2.3
 

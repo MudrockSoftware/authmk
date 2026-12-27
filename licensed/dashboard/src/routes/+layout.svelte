@@ -143,7 +143,7 @@
         </div>
         <ul class="menu w-full gap-1 px-3">
           {#each links as link (link.href)}
-            {@const Icon = link.icon}
+            {const Icon = $derived(link.icon)}
             <li>
               <a
                 href={link.href}

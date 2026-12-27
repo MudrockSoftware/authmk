@@ -26,7 +26,7 @@
 {#await overview}
   <Loading />
 {:then data}
-  {@const totals = data.totals}
+  {const totals = $derived(data.totals)}
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
     <StatCard title="Users" value={totals.users.toLocaleString("en-GB")} detail="{count(data.sign_ups.reduce((sum, d) => sum + d.count, 0), 'user')} joined in 30 days" icon={UsersIcon} />
     <StatCard title="Verified emails" value={percent(totals.verified_users, totals.users)} detail={count(totals.verified_users, "user")} icon={BadgeCheck} />
