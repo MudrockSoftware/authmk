@@ -67,5 +67,4 @@ defmodule Authmk.Plugins.JWT.Options do
           )
 
   def schema, do: @schema
-  def algorithms, do: @algorithms
 end

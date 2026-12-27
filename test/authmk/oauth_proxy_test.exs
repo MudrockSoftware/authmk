@@ -62,6 +62,35 @@ defmodule Authmk.OAuthProxyTest do
     def endpoint_base_url(_ctx), do: "http://localhost:4000/orgs/acme/auth"
   end
 
+  # One provider knows the preview's own callback; both may start sign-ins.
+  defmodule GenericPreview do
+    @provider [
+      provider: :generic,
+      issuer: "https://idp.example.com",
+      authorize_url: "https://idp.example.com/authorize",
+      token_url: "https://idp.example.com/token",
+      client_id: "client-id",
+      client_secret: "client-secret",
+      idp_initiated_login: true
+    ]
+
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      social_providers: [
+        acme: @provider,
+        direct: [redirect_uri: "http://localhost:4000/auth/callback/direct"] ++ @provider
+      ],
+      plugins: [
+        {Authmk.Plugins.OAuthProxy,
+         production_url: "https://app.example.com",
+         secret: "a shared secret for every deployment, 32+ bytes"}
+      ]
+  end
+
   @moduletag auth: Preview
 
   # Both deployments, here on one database (the preview's).
@@ -124,6 +153,25 @@ defmodule Authmk.OAuthProxyTest do
 
     assert %{"to" => "http://localhost:4000/orgs/acme/auth/callback/github"} =
              Plug.Crypto.verify(@secret, "authmk-oauth-proxy", query(url)["state"]) |> elem(1)
+  end
+
+  @tag auth: GenericPreview
+  test "sign-ins the provider starts are proxied, unless it knows the preview", %{
+    browser: browser
+  } do
+    params = %{iss: "https://idp.example.com", target_link_uri: "/welcome"}
+
+    {_browser, conn} = get(browser, "/sign-in/initiate/acme", params)
+    sent = query(redirected_to(conn))
+    assert sent["redirect_uri"] == "https://app.example.com/auth/callback/acme"
+    assert {:ok, %{"to" => to}} = Plug.Crypto.verify(@secret, "authmk-oauth-proxy", sent["state"])
+    assert to == "http://localhost:4000/auth/callback/acme"
+
+    # Its `redirect_uri` is the preview's own: nothing to wrap.
+    {_browser, conn} = get(browser, "/sign-in/initiate/direct", params)
+    sent = query(redirected_to(conn))
+    assert sent["redirect_uri"] == "http://localhost:4000/auth/callback/direct"
+    assert {:error, _} = Plug.Crypto.verify(@secret, "authmk-oauth-proxy", sent["state"])
   end
 
   test "linking an account goes through production too", %{browser: browser} do

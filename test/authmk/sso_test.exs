@@ -3,8 +3,7 @@ defmodule Authmk.SSOTest do
 
   import Ecto.Query
 
-  alias Authmk.Plugins.SCIM
-  alias Authmk.Plugins.SCIM
+  alias Authmk.Plugins.{AuditLog, SCIM}
   alias Authmk.Test.{Browser, FakeProvider, Repo}
 
   @issuer "https://idp.acme.example"
@@ -58,6 +57,7 @@ defmodule Authmk.SSOTest do
       advanced: [http_options: [plug: {Req.Test, Authmk.SSOTest.Auth}]],
       plugins: [
         Authmk.Plugins.EmailPassword,
+        Authmk.Plugins.AuditLog,
         {Authmk.Plugins.SSO,
          shared_redirect_uri: true,
          resolve_user: &__MODULE__.by_employee_id/3,
@@ -403,5 +403,11 @@ defmodule Authmk.SSOTest do
     {browser, conn} = get(browser, "/sso/callback", FakeProvider.approve(url))
     assert redirected_to(conn) == "/done"
     assert signed_in_email(browser) == "boss@globex.example"
+
+    # The audit log says how they came in.
+    [%{event: "session.created", metadata: metadata} | _older] =
+      AuditLog.list_events(SharedAuth, limit: 1).events
+
+    assert metadata["method"] == "sso"
   end
 end

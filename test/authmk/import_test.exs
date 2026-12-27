@@ -20,6 +20,17 @@ defmodule Authmk.ImportTest do
       plugins: [Authmk.Plugins.EmailPassword, Authmk.Plugins.TwoFactor]
   end
 
+  defmodule BcryptAuth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      legacy_password_hashers: [Authmk.Password.PBKDF2, Authmk.Password.Bcrypt],
+      plugins: [Authmk.Plugins.EmailPassword]
+  end
+
   @moduletag auth: Auth
 
   # PBKDF2-SHA256, 1000 iterations, of "correct horse", as another system
@@ -67,6 +78,24 @@ defmodule Authmk.ImportTest do
 
     {_browser, conn} = sign_in(Browser.new(Auth))
     assert json(conn)["user"]["id"] == id
+  end
+
+  @tag auth: BcryptAuth
+  test "bcrypt passwords are imported and rehashed the same way", %{browser: browser} do
+    {:ok, user} =
+      Import.user(BcryptAuth, %{
+        email: "ada@example.com",
+        email_verified: true,
+        password_hash: Bcrypt.hash_pwd_salt("correct horse", log_rounds: 4)
+      })
+
+    {_browser, conn} = sign_in(browser, "wrong horse")
+    assert conn.status == 401
+    assert "$2b$" <> _ = stored_hash(user.id)
+
+    {_browser, conn} = sign_in(browser)
+    assert conn.status == 200
+    assert "$argon2id$" <> _ = stored_hash(user.id)
   end
 
   test "imports are checked" do

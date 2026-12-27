@@ -249,7 +249,7 @@ defmodule Authmk.Plugins.SCIM do
   """
   @spec create_connection(module(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def create_connection(auth, attrs) do
-    ctx = auth.config() |> Context.new() |> Context.put_private(:scim_plugin, __MODULE__)
+    ctx = Context.new(auth.config())
 
     with {:ok, connection, token} <- Connections.create(ctx, Map.new(attrs)),
          do: {:ok, Map.put(Connections.to_public(connection), :token, token)}

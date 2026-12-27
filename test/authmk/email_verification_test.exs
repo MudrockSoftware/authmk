@@ -201,4 +201,28 @@ defmodule Authmk.EmailVerificationTest do
     {browser, _conn} = get(browser, "/verify-email", %{token: link.token})
     browser
   end
+
+  # Signed in, then moved to an address nobody confirmed yet.
+  test "resending needs no email when signed in, and does nothing for nobody", %{browser: browser} do
+    signed_in = verified_user(browser)
+    {1, _} = Repo.update_all(Authmk.EmailVerificationTest.Auth.User, set: [email_verified: false])
+
+    {_browser, _conn} = post(browser, "/send-verification-email", %{})
+    refute_received {:email, :verification, _link}
+
+    {_browser, conn} = post(signed_in, "/send-verification-email", %{})
+    assert json(conn) == %{"status" => true}
+    assert assert_email(:verification).user.email == "ada@example.com"
+  end
+
+  test "a link stops working once its user is gone", %{browser: browser} do
+    {_browser, _conn} = post(browser, "/sign-up/email", @sign_up)
+    link = assert_email(:verification)
+    {1, _} = Repo.delete_all("users")
+
+    {browser, conn} = get(browser, "/verify-email", %{token: link.token})
+    assert conn.status in 400..499
+    assert json(conn)["error"]["code"] == "invalid_token"
+    assert cookie(browser, "authmk.session_token") == nil
+  end
 end

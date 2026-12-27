@@ -136,6 +136,41 @@ defmodule Authmk.DashboardBrandingTest do
              })
   end
 
+  test "every kind of logo is served as what it is", %{admin: admin} do
+    logos = [
+      {"image/jpeg", <<0xFF, 0xD8, 0xFF, 0xE0, "jpeg">>},
+      {"image/gif", "GIF89a" <> <<1, 0, 1, 0>>},
+      {"image/webp", <<"RIFF", 4::little-32, "WEBP">>}
+    ]
+
+    for {type, bytes} <- logos do
+      logo = %{type: type, data: Base.encode64(bytes)}
+      assert {200, _} = post_json(Auth, "branding", admin, %{logo: logo})
+      {_browser, conn} = Browser.get(Browser.new(Auth), "/branding/logo")
+      assert {conn.status, conn.resp_body} == {200, bytes}
+      assert Plug.Conn.get_resp_header(conn, "content-type") == [type]
+    end
+
+    # Bytes of another kind, or none, leave the last one in place.
+    for data <- [Base.encode64("GIF89a"), 42] do
+      assert {400, _} =
+               post_json(Auth, "branding", admin, %{logo: %{type: "image/webp", data: data}})
+    end
+
+    {_browser, conn} = Browser.get(Browser.new(Auth), "/branding/logo")
+    assert Plug.Conn.get_resp_header(conn, "content-type") == ["image/webp"]
+  end
+
+  test "the name alone, cleared again; other paths aren't found", %{admin: admin} do
+    assert {200, %{"branding" => %{"app_name" => "Acme", "logo_url" => nil}}} =
+             post_json(Auth, "branding", admin, %{app_name: "Acme"})
+
+    assert {200, %{"branding" => %{"app_name" => nil}}} =
+             post_json(Auth, "branding", admin, %{app_name: nil})
+
+    assert {404, _} = get_json(Auth, "branding/logo", admin)
+  end
+
   test "changing it needs its Admin permission" do
     user = Testing.create_user(Auth, email: "ada@example.com", role: "user")
     assert {403, _} = post_json(Auth, "branding", user, %{app_name: "Mine"})

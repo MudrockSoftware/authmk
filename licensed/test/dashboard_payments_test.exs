@@ -6,6 +6,7 @@ defmodule Authmk.DashboardPaymentsTest do
   import Authmk.Test.DashboardHelpers
 
   alias Authmk.{Context, Store, Testing}
+  alias Authmk.Plugins.Organization
   alias Authmk.Test.FakeBilling
 
   defmodule Auth do
@@ -194,6 +195,48 @@ defmodule Authmk.DashboardPaymentsTest do
     assert Enum.any?(events, &(&1.event == "dashboard.subscription.resumed"))
 
     assert {404, _} = post_json(Auth, "payments/subscriptions/nope/cancel", admin)
+  end
+
+  test "an organization's subscription, cancelled at once, is in its audit log", %{
+    admin: admin,
+    ada: ada
+  } do
+    {:ok, acme} = Organization.create_organization(Auth, %{name: "Acme", slug: "acme"}, ada.id)
+
+    {:ok, subscription} =
+      Store.insert(Context.new(Auth.config()), :subscription, %{
+        provider: "stripe",
+        reference_id: to_string(acme.id),
+        reference_type: "organization",
+        customer_id: "cus_acme",
+        provider_subscription_id: "sub_acme",
+        price_id: "price_team",
+        plan: "team",
+        status: "active"
+      })
+
+    FakeBilling.stub(Auth, fn "DELETE", "/v1/subscriptions/sub_acme", _params, _state ->
+      {200,
+       %{
+         "id" => "sub_acme",
+         "customer" => "cus_acme",
+         "status" => "canceled",
+         "metadata" => %{},
+         "items" => %{"data" => [%{"id" => "si_1", "price" => %{"id" => "price_team"}}]}
+       }}
+    end)
+
+    path = "payments/subscriptions/#{subscription.id}/cancel"
+
+    assert {200, %{"subscription" => %{"status" => "canceled"}}} =
+             post_json(Auth, path, admin, %{immediately: true})
+
+    [event] =
+      Enum.filter(dashboard_events(Auth), &(&1.event == "dashboard.subscription.canceled"))
+
+    assert event.organization_id == to_string(acme.id)
+    assert event.user_id == nil
+    assert event.metadata["immediately"] == true
   end
 
   test "changing subscriptions needs its Admin permission", %{ada: ada, pro: pro} do

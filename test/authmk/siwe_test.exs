@@ -189,6 +189,35 @@ defmodule Authmk.SIWETest do
     assert signed_in_user(browser) == nil
   end
 
+  test "signatures that can't be one are refused", %{browser: browser} do
+    wallet = FakeWallet.new()
+
+    for malform <- [
+          # No 0x, no recovery byte, not hex, and a recovery byte no wallet makes.
+          fn "0x" <> hex -> hex end,
+          &binary_part(&1, 0, 130),
+          fn _signature -> "0x" <> String.duplicate("zz", 65) end,
+          &(binary_part(&1, 0, 130) <> "05")
+        ] do
+      {browser, nonce} = get_nonce(browser, wallet)
+      message = FakeWallet.message(wallet, domain: @domain, nonce: nonce)
+      signature = malform.(FakeWallet.sign(wallet, message))
+
+      {_browser, conn} =
+        post(browser, "/siwe/verify", %{
+          message: message,
+          signature: signature,
+          wallet_address: wallet.address,
+          chain_id: 1
+        })
+
+      assert json(conn)["error"]["code"] == "invalid_siwe_signature"
+      assert signed_in_user(browser) == nil
+    end
+
+    assert Repo.aggregate("users", :count) == 0
+  end
+
   test "a signature for another message is refused", %{browser: browser} do
     wallet = FakeWallet.new()
     {browser, nonce} = get_nonce(browser, wallet)

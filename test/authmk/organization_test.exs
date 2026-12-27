@@ -764,3 +764,166 @@ defmodule Authmk.OrganizationCustomPermissionsTest do
     assert json(conn) == %{"success" => false}
   end
 end
+
+defmodule Authmk.OrganizationTeamMembersTest do
+  use Authmk.EmulationCase, async: true
+
+  alias Authmk.Plugins.Organization
+  alias Authmk.Test.Browser
+
+  # Integer ids: an id that isn't one can't even be looked up.
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      primary_key: :id,
+      background: :inline,
+      rate_limit: [enabled: false],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.Organization, teams: [enabled: true]}
+      ]
+  end
+
+  @moduletag auth: Auth
+
+  defp member(org, email, role) do
+    {browser, user} = sign_up(Browser.new(Auth), %{email: email})
+    {:ok, _member} = Organization.add_member(Auth, org["id"], user["id"], role)
+    {browser, to_string(user["id"])}
+  end
+
+  setup %{browser: browser} do
+    {owner, _user} = sign_up(browser)
+    {owner, conn} = post(owner, "/organization/create", %{name: "Acme", slug: "acme"})
+    org = json(conn)
+    {owner, conn} = post(owner, "/organization/create-team", %{name: "Design"})
+    %{owner: owner, org: org, team_id: to_string(json(conn)["id"])}
+  end
+
+  test "admins put members in a team and take them out; members can't", context do
+    %{owner: owner, org: org, team_id: team_id} = context
+    {grace, grace_id} = member(org, "grace@example.com", "member")
+    params = %{team_id: team_id, user_id: grace_id}
+
+    {grace, conn} = post(grace, "/organization/add-team-member", params)
+    assert conn.status == 403
+
+    {owner, conn} = post(owner, "/organization/add-team-member", params)
+    assert to_string(json(conn)["user_id"]) == grace_id
+
+    {grace, conn} = get(grace, "/organization/list-user-teams")
+    assert [%{"name" => "Design"}] = json(conn)
+
+    {grace, conn} = post(grace, "/organization/remove-team-member", params)
+    assert conn.status == 403
+
+    {owner, conn} = post(owner, "/organization/remove-team-member", params)
+    assert json(conn) == %{"status" => true}
+    {_grace, conn} = get(grace, "/organization/list-user-teams")
+    assert json(conn) == []
+
+    # Not in it any more.
+    {_owner, conn} = post(owner, "/organization/remove-team-member", params)
+    assert json(conn)["error"]["code"] == "member_not_found"
+  end
+
+  test "the active team is cleared with no team", context do
+    %{owner: owner, org: org, team_id: team_id} = context
+    {grace, grace_id} = member(org, "grace@example.com", "member")
+
+    {_owner, _conn} =
+      post(owner, "/organization/add-team-member", %{team_id: team_id, user_id: grace_id})
+
+    {grace, conn} = post(grace, "/organization/set-active-team", %{team_id: team_id})
+    assert json(conn)["name"] == "Design"
+    {grace, conn} = get(grace, "/organization/list-team-members")
+    assert [_grace] = json(conn)
+
+    {grace, conn} = post(grace, "/organization/set-active-team", %{})
+    assert json(conn) == nil
+    {grace, conn} = get(grace, "/organization/list-team-members")
+    assert json(conn)["error"]["code"] == "team_not_found"
+
+    # A team by its id needs no active one.
+    {_grace, conn} = get(grace, "/organization/list-team-members", %{team_id: team_id})
+    assert [_grace] = json(conn)
+  end
+
+  test "ids that aren't ids find nothing", %{owner: owner, team_id: team_id} do
+    for {path, params, code} <- [
+          {"add-team-member", %{team_id: "x", user_id: "1"}, "team_not_found"},
+          {"add-team-member", %{team_id: "999", user_id: "1"}, "team_not_found"},
+          {"add-team-member", %{team_id: team_id, user_id: "x"}, "member_not_found"},
+          {"remove-team-member", %{team_id: team_id, user_id: "x"}, "member_not_found"}
+        ] do
+      {_owner, conn} = post(owner, "/organization/" <> path, params)
+      assert conn.status == 404
+      assert json(conn)["error"]["code"] == code
+    end
+  end
+end
+
+defmodule Authmk.OrganizationReadRolesTest do
+  use Authmk.EmulationCase, async: true
+
+  alias Authmk.Plugins.Organization
+  alias Authmk.Test.Browser
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.Organization, dynamic_access_control: [enabled: true]}
+      ]
+  end
+
+  @moduletag auth: Auth
+
+  test "a role is read, and deleted once nobody has it", %{browser: browser} do
+    {owner, _user} = sign_up(browser)
+    {owner, conn} = post(owner, "/organization/create", %{name: "Acme", slug: "acme"})
+    org = json(conn)
+
+    {owner, conn} =
+      post(owner, "/organization/create-role", %{
+        role: "recruiter",
+        permission: %{invitation: ["create"]}
+      })
+
+    assert conn.status == 200
+
+    {owner, conn} = get(owner, "/organization/get-role", %{role: "recruiter"})
+
+    assert %{"role" => "recruiter", "permission" => %{"invitation" => ["create"]}} = json(conn)
+
+    # Another organization's members don't see it.
+    {eve, _user} = sign_up(Browser.new(Auth), %{email: "eve@example.com"})
+
+    {_eve, conn} =
+      get(eve, "/organization/get-role", %{organization_id: org["id"], role: "recruiter"})
+
+    assert conn.status in [403, 404]
+
+    {grace, grace_user} = sign_up(Browser.new(Auth), %{email: "grace@example.com"})
+    {:ok, _member} = Organization.add_member(Auth, org["id"], grace_user["id"], "recruiter")
+
+    {owner, conn} = post(owner, "/organization/delete-role", %{role: "recruiter"})
+    assert json(conn)["error"]["code"] == "role_in_use"
+
+    {_grace, _conn} = post(grace, "/organization/leave", %{organization_id: org["id"]})
+    {owner, conn} = post(owner, "/organization/delete-role", %{role: "recruiter"})
+    assert json(conn) == %{"status" => true}
+
+    {owner, conn} = get(owner, "/organization/get-role", %{role: "recruiter"})
+    assert json(conn)["error"]["code"] == "role_not_found"
+    {_owner, conn} = post(owner, "/organization/delete-role", %{role: "recruiter"})
+    assert json(conn)["error"]["code"] == "role_not_found"
+  end
+end

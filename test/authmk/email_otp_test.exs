@@ -403,3 +403,114 @@ defmodule Authmk.EmailOTPTypesTest do
     end
   end
 end
+
+defmodule Authmk.EmailOTPTwoFactorTest do
+  use Authmk.EmulationCase, async: true
+
+  alias Authmk.Test.{Browser, Repo}
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      email_verification: [auto_sign_in_after_verification: true],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.TwoFactor, skip_verification_on_enable: true},
+        {Authmk.Plugins.EmailOTP, send_otp: &__MODULE__.send_otp/2}
+      ]
+
+    def send_otp(%{email: email, otp: otp, type: type}, _ctx),
+      do: send(self(), {:otp, email, type, otp})
+  end
+
+  @moduletag auth: Auth
+
+  defp code(type) do
+    {_browser, conn} =
+      post(Browser.new(Auth), "/email-otp/send-verification-otp", %{
+        email: "ada@example.com",
+        type: type
+      })
+
+    assert json(conn) == %{"success" => true}
+    assert_received {:otp, "ada@example.com", _type, otp}
+    otp
+  end
+
+  defp signed_in_user(browser) do
+    {_browser, conn} = get(browser, "/get-session")
+    json(conn)["user"]
+  end
+
+  test "verifying signs in, and a verified email gets no more codes", %{browser: browser} do
+    {_browser, _user} = sign_up(browser)
+
+    {browser, conn} =
+      post(Browser.new(Auth), "/email-otp/verify-email", %{
+        email: "ada@example.com",
+        otp: code("email-verification")
+      })
+
+    assert %{"status" => true, "user" => %{"email_verified" => true}} = json(conn)
+    assert signed_in_user(browser)["email"] == "ada@example.com"
+
+    # The same answer as ever, and nothing sent.
+    {_browser, conn} =
+      post(browser, "/email-otp/send-verification-otp", %{
+        email: "ada@example.com",
+        type: "email-verification"
+      })
+
+    assert json(conn) == %{"success" => true}
+    refute_received {:otp, _email, _type, _otp}
+  end
+
+  test "a code by email isn't a second factor", %{browser: browser} do
+    {browser, _user} = sign_up(browser)
+    {_browser, conn} = post(browser, "/two-factor/enable", %{password: "correct horse"})
+    assert conn.status == 200
+
+    for {path, type} <- [
+          {"/sign-in/email-otp", "sign-in"},
+          {"/email-otp/verify-email", "email-verification"}
+        ] do
+      Repo.update_all(Auth.User, set: [email_verified: false])
+
+      {browser, conn} =
+        post(Browser.new(Auth), path, %{email: "ada@example.com", otp: code(type)})
+
+      assert json(conn)["two_factor_redirect"] == true
+      assert signed_in_user(browser) == nil
+    end
+  end
+
+  test "a code for an account deleted since does nothing", %{browser: browser} do
+    {_browser, _user} = sign_up(browser)
+    verification = code("email-verification")
+    reset = code("forget-password")
+    Repo.delete_all("users")
+
+    {browser, conn} =
+      post(Browser.new(Auth), "/email-otp/verify-email", %{
+        email: "ada@example.com",
+        otp: verification
+      })
+
+    assert json(conn)["error"]["code"] == "invalid_otp"
+
+    {browser, conn} =
+      post(browser, "/email-otp/reset-password", %{
+        email: "ada@example.com",
+        otp: reset,
+        password: "another horse"
+      })
+
+    assert json(conn)["error"]["code"] == "invalid_otp"
+    assert signed_in_user(browser) == nil
+    assert Repo.aggregate("users", :count) == 0
+  end
+end

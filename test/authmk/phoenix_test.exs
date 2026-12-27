@@ -299,4 +299,44 @@ defmodule Authmk.PhoenixTest do
 
     organization.id
   end
+
+  describe "component markup" do
+    alias Authmk.Components
+
+    test "passkey buttons carry what the script needs" do
+      html = render_component(&Components.passkey_button/1, redirect_to: "/home")
+      assert html =~ ~s(data-authmk-passkey="sign-in")
+      assert html =~ ~s(data-auth-path="/auth")
+      assert html =~ ~s(data-redirect="/home")
+      assert html =~ "Sign in with a passkey"
+
+      html =
+        render_component(&Components.passkey_button/1,
+          action: :register,
+          name: "Laptop",
+          error_redirect_to: "/oops"
+        )
+
+      assert html =~ ~s(data-authmk-passkey="register")
+      assert html =~ ~s(data-name="Laptop")
+      assert html =~ ~s(data-error-redirect="/oops")
+      assert html =~ "Add a passkey"
+    end
+
+    test "two-factor forms post to their method, and errors to their page" do
+      form = fn assigns -> render_component(&Components.two_factor_form/1, assigns) end
+
+      assert form.(method: :otp) =~ ~s(action="/auth/two-factor/verify-otp")
+
+      backup =
+        form.(method: :backup_code, error_redirect_to: "/2fa", error: "invalid_backup_code")
+
+      assert backup =~ ~s(action="/auth/two-factor/verify-backup-code")
+      assert backup =~ "Backup code"
+      assert backup =~ ~r/name="authmk_error_redirect"\s+value="\/2fa"/
+      assert backup =~ ~s(role="alert")
+
+      assert Components.error_message(nil) == nil
+    end
+  end
 end

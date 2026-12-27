@@ -134,3 +134,41 @@ defmodule Authmk.OpenAPITest do
     assert conn.status == 200
   end
 end
+
+defmodule Authmk.OpenAPITypesTest do
+  use Authmk.EmulationCase, async: true
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      primary_key: :id,
+      background: :inline,
+      rate_limit: [enabled: false],
+      schema: [
+        user: [
+          additional_fields: [
+            age: [type: :integer],
+            settings: [type: :map]
+          ]
+        ]
+      ],
+      plugins: [Authmk.Plugins.EmailPassword, Authmk.Plugins.OpenAPI]
+  end
+
+  @moduletag auth: Auth
+
+  test "integer ids and the app's own fields, by their types", %{browser: browser} do
+    {_browser, conn} = get(browser, "/open-api/generate-schema")
+    schemas = json(conn)["components"]["schemas"]
+
+    user = schemas["User"]["properties"]
+    assert user["id"] == %{"type" => "integer"}
+    assert user["age"] == %{"type" => ["integer", "null"]}
+    assert user["settings"] == %{"type" => ["object", "null"]}
+
+    # A reference has the type of what it points at.
+    assert schemas["Session"]["properties"]["user_id"] == %{"type" => "integer"}
+  end
+end

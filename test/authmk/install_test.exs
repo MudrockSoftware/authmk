@@ -98,6 +98,49 @@ defmodule Authmk.InstallTest do
     assert Enum.any?(igniter.issues, &(&1 =~ "authmk needs an Ecto repo"))
   end
 
+  test "--auth and --repo name the modules; other routers get instructions" do
+    igniter =
+      test_project(
+        app_name: :shop,
+        files: %{
+          "lib/shop/repo.ex" => """
+          defmodule Shop.Repo do
+            use Ecto.Repo, otp_app: :shop, adapter: Ecto.Adapters.SQLite3
+          end
+          """
+        }
+      )
+      |> Igniter.compose_task("authmk.install", ["--auth", "Shop.Login", "--repo", "Shop.Repo"])
+
+    assert_creates(igniter, "lib/shop/login.ex")
+    assert_content_includes(igniter, "lib/shop/login.ex", "repo: Shop.Repo")
+    assert Enum.any?(igniter.notices, &(&1 =~ ~s(forward "/auth", to: Shop.Login)))
+  end
+
+  test "a router that never dispatches is left alone, with a warning" do
+    igniter =
+      test_project(
+        app_name: :shop,
+        files: %{
+          "lib/shop/repo.ex" => """
+          defmodule Shop.Repo do
+            use Ecto.Repo, otp_app: :shop, adapter: Ecto.Adapters.SQLite3
+          end
+          """,
+          "lib/shop/router.ex" => """
+          defmodule Shop.Router do
+            use Plug.Router
+            plug :match
+          end
+          """
+        }
+      )
+      |> Igniter.compose_task("authmk.install", [])
+
+    refute file_content(igniter, "lib/shop/router.ex") =~ "forward"
+    assert Enum.any?(igniter.warnings, &(&1 =~ ~s(forward "/auth", to: Shop.Auth)))
+  end
+
   defp assert_content_includes(igniter, path, text) do
     assert file_content(igniter, path) =~ text, "expected #{path} to include #{inspect(text)}"
     igniter

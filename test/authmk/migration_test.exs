@@ -65,6 +65,30 @@ defmodule Authmk.MigrationTest.Prefixed do
     base_url: "http://localhost:4000"
 end
 
+# Migrations for databases these tests don't need running.
+for {name, adapter} <- [Postgres: Ecto.Adapters.Postgres, MySQL: Ecto.Adapters.MyXQL] do
+  repo = Module.concat(["Authmk.MigrationTest", "#{name}Repo"])
+
+  defmodule repo do
+    use Ecto.Repo, otp_app: :authmk, adapter: adapter
+  end
+
+  for {kind, locale} <- [Before: [type: :string], After: [type: :text]] do
+    defmodule Module.concat(["Authmk.MigrationTest", "#{name}#{kind}"]) do
+      use Authmk,
+        otp_app: :authmk,
+        repo: repo,
+        schema: [user: [additional_fields: [locale: locale]]],
+        base_url: "http://localhost:4000"
+    end
+  end
+end
+
+defmodule Authmk.MigrationTest.OtherRepo do
+  # An adapter authmk doesn't know.
+  def __adapter__, do: Ecto.Adapters.Tds
+end
+
 defmodule Authmk.MigrationTest do
   # Runs the real mix task, so it changes the global Mix shell: not async.
   use ExUnit.Case, async: false
@@ -238,6 +262,34 @@ defmodule Authmk.MigrationTest do
 
     Ecto.Migrator.run(Repo, migrations, :down, step: 1, dynamic_repo: repo, log: false)
     assert "locale" in columns("users")
+  end
+
+  test "Postgres and MySQL migrations modify a column in place, both ways", %{dir: dir} do
+    for name <- ["Postgres", "MySQL"] do
+      dir = Path.join(dir, name)
+      auth = &Module.concat(["Authmk.MigrationTest", name <> &1])
+
+      run_task(auth.("Before"), dir, "initial")
+      run_task(auth.("After"), dir, "change", ["--allow-destructive"])
+
+      change = dir |> migration_files() |> List.last() |> File.read!()
+      assert change =~ "alter table(:users) do"
+      assert change =~ ~r/def up do.*modify :locale, :text, from: \{:string/s
+      assert change =~ ~r/def down do.*modify :locale, :string, from: \{:text/s
+      refute change =~ "authmk_rebuild"
+    end
+  end
+
+  test "databases authmk doesn't support are refused" do
+    assert_raise ArgumentError, ~r/doesn't support the Ecto.Adapters.Tds adapter/, fn ->
+      Authmk.Migration.adapter(Authmk.MigrationTest.OtherRepo)
+    end
+  end
+
+  test "--existing with a table the schema doesn't have", %{dir: dir} do
+    assert_raise ArgumentError, ~r/the authmk schema has no table people/, fn ->
+      run_task(Base, dir, "initial", ["--existing", "people"])
+    end
   end
 
   test "the schema check names what a missing migration left out", %{dir: dir, repo: repo} do

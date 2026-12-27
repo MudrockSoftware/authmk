@@ -285,7 +285,7 @@ defmodule Authmk.ServiceAccountIPTest do
   use Authmk.EmulationCase, async: true
 
   alias Authmk.Plug.{FetchSession, RequireAuthenticated}
-  alias Authmk.Test.Browser
+  alias Authmk.Test.{Browser, Repo}
 
   defmodule Auth do
     use Authmk,
@@ -337,6 +337,14 @@ defmodule Authmk.ServiceAccountIPTest do
     refute from(key, "2001:db9::1")
     assert from(key, "::1")
     refute from(key, "not an address")
+  end
+
+  test "an entry broken in the database lets nobody in", %{browser: _browser} do
+    key = key_for(["10.0.0.0/8"])
+    assert from(key, "10.0.0.1")
+
+    Repo.update_all("service_accounts", set: [allowed_ips: "10.0.0.0/99,office"])
+    refute from(key, "10.0.0.1")
   end
 
   test "everything with /0", %{browser: _browser} do

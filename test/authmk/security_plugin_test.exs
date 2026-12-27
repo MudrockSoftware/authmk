@@ -248,3 +248,202 @@ defmodule Authmk.SecurityPluginTest do
     assert location =~ "error=proof_of_work_required"
   end
 end
+
+defmodule Authmk.SecuritySharedCountersTest do
+  # With secondary storage, every node counts together; plus the blocked
+  # addresses, and an on_event that fails.
+  use Authmk.EmulationCase, async: true
+
+  import ExUnit.CaptureLog
+
+  alias Authmk.Test.Browser
+
+  defmodule SharedStore do
+    @moduledoc false
+    # What Redis is to several nodes: one store, whoever asks.
+    @behaviour Authmk.Storage
+
+    alias Authmk.Storage.ETS
+
+    @table [table: __MODULE__]
+
+    def child_spec(_opts), do: ETS.child_spec(@table)
+    def get(_opts, key), do: ETS.get(@table, key)
+    def get_and_delete(_opts, key), do: ETS.get_and_delete(@table, key)
+    def put(_opts, key, value, ttl), do: ETS.put(@table, key, value, ttl)
+    def delete(_opts, key), do: ETS.delete(@table, key)
+    def increment(_opts, key, ttl), do: ETS.increment(@table, key, ttl)
+  end
+
+  for name <- [Node1, Node2] do
+    defmodule Module.concat(__MODULE__, name) do
+      use Authmk,
+        otp_app: :authmk,
+        repo: Authmk.Test.Repo,
+        base_url: "http://localhost:4000",
+        background: :inline,
+        rate_limit: [enabled: false],
+        secondary_storage: Authmk.SecuritySharedCountersTest.SharedStore,
+        advanced: [ip_address_headers: ["x-forwarded-for"]],
+        plugins: [
+          Authmk.Plugins.EmailPassword,
+          {Authmk.Plugins.Security,
+           credential_stuffing: [max_accounts: 2, max_failures: 10],
+           geo_lookup: &Authmk.SecuritySharedCountersTest.geo/1,
+           impossible_travel: [action: :block],
+           blocked_ips: ["203.0.113.7", "2001:db8::/32", "not an address"],
+           on_event: &Authmk.SecuritySharedCountersTest.event/2}
+        ]
+    end
+  end
+
+  alias __MODULE__.{Node1, Node2}
+
+  def geo("198.51.100.1"), do: {:ok, %{country: "DE", latitude: 52.52, longitude: 13.40}}
+  def geo("198.51.100.2"), do: {:ok, %{country: "US", latitude: 40.71, longitude: -74.0}}
+  def geo(_ip), do: :error
+
+  def event(%{type: type}, _ctx) do
+    send(self(), {:security, type})
+    raise "the app's alerting is down"
+  end
+
+  @moduletag auth: Node1
+
+  setup do
+    start_supervised!(SharedStore)
+    start_supervised!(Node2)
+    :ok
+  end
+
+  defp from(auth, ip),
+    do: %{Browser.new(auth) | headers: [{"x-forwarded-for", ip}, {"user-agent", "Mozilla/5.0"}]}
+
+  defp sign_in(auth, ip, email, password \\ "correct horse") do
+    {_browser, conn} =
+      post(from(auth, ip), "/sign-in/email", %{email: email, password: password})
+
+    conn
+  end
+
+  test "failures on one node count on the other", %{browser: _browser} do
+    {_browser, _user} = sign_up(from(Node1, "198.51.100.9"))
+
+    capture_log(fn ->
+      assert sign_in(Node1, "198.51.100.8", "a@example.com", "wrong").status == 401
+      assert sign_in(Node2, "198.51.100.8", "b@example.com", "wrong").status == 401
+
+      for auth <- [Node1, Node2] do
+        conn = sign_in(auth, "198.51.100.8", "ada@example.com")
+        assert json(conn)["error"]["code"] == "too_many_attempts"
+      end
+    end)
+
+    assert sign_in(Node2, "198.51.100.9", "ada@example.com").status == 200
+  end
+
+  test "where a user last signed in is known to every node", %{browser: _browser} do
+    {_browser, _user} = sign_up(from(Node1, "198.51.100.1"))
+
+    # An on_event that raises is logged by its name, and the sign-in stays blocked.
+    log =
+      capture_log(fn ->
+        refute sign_in(Node2, "198.51.100.2", "ada@example.com").status == 200
+      end)
+
+    assert_received {:security, :impossible_travel}
+    assert log =~ "security on_event failed: RuntimeError"
+    refute log =~ "alerting is down"
+  end
+
+  test "blocked addresses: one, and an IPv6 range", %{browser: _browser} do
+    capture_log(fn ->
+      for {ip, status} <- [
+            {"203.0.113.7", 403},
+            {"203.0.113.8", 200},
+            {"2001:db8:1::1", 403},
+            {"2001:db9::1", 200}
+          ] do
+        {_browser, conn} = get(from(Node1, ip), "/get-session")
+        assert conn.status == status, ip
+      end
+    end)
+  end
+end
+
+defmodule Authmk.SecurityMXTest do
+  # The default check_mx, against a DNS server of the test's own. Not async:
+  # the resolver's name servers are the whole VM's.
+  use Authmk.EmulationCase, async: false
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.Security, email: [check_mx: true]}
+      ]
+  end
+
+  @moduletag auth: Auth
+
+  setup do
+    {:ok, socket} = :gen_udp.open(0, [:binary, active: false, ip: {127, 0, 0, 1}])
+    {:ok, port} = :inet.port(socket)
+    start_supervised!({Task, fn -> serve(socket) end})
+
+    # Away from /etc/resolv.conf, which it otherwise reads again; and back.
+    resolv_conf = :inet_db.res_option(:resolv_conf)
+    on_exit(fn -> :ok = :inet_db.res_option(:resolv_conf, resolv_conf) end)
+    :ok = :inet_db.res_option(:resolv_conf, ~c"")
+    :ok = :inet_db.res_option(:nameservers, [{{127, 0, 0, 1}, port}])
+  end
+
+  defp serve(socket) do
+    {:ok, {address, port, packet}} = :gen_udp.recv(socket, 0)
+    {:ok, query} = :inet_dns.decode(packet)
+    [question] = :inet_dns.msg(query, :qdlist)
+    domain = :inet_dns.dns_query(question, :domain)
+    type = :inet_dns.dns_query(question, :type)
+
+    answers =
+      for data <- records(to_string(domain), type),
+          do: :inet_dns.make_rr(domain: domain, type: type, class: :in, ttl: 60, data: data)
+
+    header =
+      query |> :inet_dns.msg(:header) |> :inet_dns.make_header(qr: true, ra: true)
+
+    reply =
+      :inet_dns.make_msg(header: header, qdlist: [question], anlist: answers)
+
+    :ok = :gen_udp.send(socket, address, port, :inet_dns.encode(reply))
+    serve(socket)
+  end
+
+  defp records("mail.example", :mx), do: [{10, ~c"mx.mail.example"}]
+  defp records("address-only.example", :a), do: [{192, 0, 2, 1}]
+  defp records(_domain, _type), do: []
+
+  test "domains with MX records or an address receive mail; others can't sign up", %{
+    browser: browser
+  } do
+    for {domain, code} <- [
+          {"mail.example", nil},
+          {"address-only.example", nil},
+          {"no-mail.example", "email_cannot_receive_mail"}
+        ] do
+      {_browser, conn} =
+        post(browser, "/sign-up/email", %{
+          email: "ada@" <> domain,
+          password: "correct horse",
+          name: "Ada"
+        })
+
+      assert json(conn)["error"]["code"] == code, domain
+    end
+  end
+end

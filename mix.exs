@@ -76,7 +76,7 @@ defmodule Authmk.MixProject do
       test_ignore_filters: [&String.starts_with?(&1, "test/support/")],
       test_coverage: [
         summary: [threshold: 90],
-        ignore_modules: [~r/^Authmk\.Test\./, Authmk.EmulationCase]
+        ignore_modules: [~r/^(Inspect\.)?Authmk\.Test\./, Authmk.EmulationCase]
       ],
       dialyzer: dialyzer(),
       description: "An extensible, plugin-based authentication framework for Elixir.",
