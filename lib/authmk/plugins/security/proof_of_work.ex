@@ -22,10 +22,14 @@ defmodule Authmk.Plugins.Security.ProofOfWork do
     %{challenge: Crypto.sign(config, @purpose, JSON.encode!(data)), difficulty: difficulty}
   end
 
-  @doc "Checks the request's `x-pow-challenge` and `x-pow-nonce`: `:ok` or `:error`."
-  def verify(%{conn: conn, config: config} = ctx) do
-    with [challenge] <- Plug.Conn.get_req_header(conn, "x-pow-challenge"),
-         [nonce] <- Plug.Conn.get_req_header(conn, "x-pow-nonce"),
+  @doc """
+  Checks the request's challenge and nonce, from the `x-pow-challenge` and
+  `x-pow-nonce` headers or the `pow_challenge` and `pow_nonce` form fields:
+  `:ok` or `:error`.
+  """
+  def verify(%{config: config} = ctx) do
+    with challenge when is_binary(challenge) <- value(ctx, "x-pow-challenge", "pow_challenge"),
+         nonce when is_binary(nonce) <- value(ctx, "x-pow-nonce", "pow_nonce"),
          true <- byte_size(nonce) <= 64,
          {:ok, json} <- Crypto.verify(config, @purpose, challenge),
          {:ok, %{"id" => id, "bits" => bits, "exp" => exp}} <- JSON.decode(json),
@@ -35,6 +39,15 @@ defmodule Authmk.Plugins.Security.ProofOfWork do
       :ok = Counters.put(ctx, "pow:" <> id, "used", @ttl)
     else
       _invalid -> :error
+    end
+  end
+
+  # The header, or (a form can't set headers) the field.
+  defp value(%{conn: conn, raw_params: params}, header, field) do
+    case Plug.Conn.get_req_header(conn, header) do
+      [value] -> value
+      [] when is_map(params) -> params[field]
+      _none -> nil
     end
   end
 

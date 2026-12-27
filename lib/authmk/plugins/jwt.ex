@@ -168,6 +168,42 @@ defmodule Authmk.Plugins.JWT do
     end
   end
 
+  @doc """
+  Imports a signing key from another system, so tokens keep their
+  signatures' key: `key` is a private JWK (a map) or a PEM. `opts`:
+  `:algorithm` (default the plugin's `algorithm`; the key must suit it) and,
+  with `tenants: true`, `:tenant`. The key gets a new `kid` and becomes the
+  one that signs, until it is rotated out like the others.
+
+  Returns `{:ok, kid}`, or `{:error, %Authmk.Error{code: :invalid_key}}`.
+  """
+  @spec import_key(module(), map() | String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, Error.t()}
+  def import_key(auth, key, import_opts \\ []) do
+    config = auth.config()
+    ctx = %{Context.new(config) | base_url: server_base_url(config), tenant: import_opts[:tenant]}
+    opts = opts(ctx)
+    algorithm = import_opts[:algorithm] || opts[:algorithm]
+    invalid = {:error, Error.custom(:invalid_key, 400, "The key can't sign with this algorithm")}
+
+    with true <- algorithm in all_algorithms(opts) and is_nil(opts[:remote_jwks_url]),
+         {:ok, jwk} <- read_key(key),
+         {:ok, stored} <- Keys.import(ctx, opts, jwk, algorithm) do
+      {:ok, stored.id}
+    else
+      _invalid -> invalid
+    end
+  end
+
+  defp read_key(key) do
+    case key do
+      %{} -> {:ok, JOSE.JWK.from_map(key)}
+      pem when is_binary(pem) -> {:ok, JOSE.JWK.from_pem(pem)}
+    end
+  rescue
+    _invalid -> :error
+  end
+
   @doc false
   # The claims of a token signed by one of this app's keys, with no check
   # of what they say: for plugins with their own rules (the OAuth provider).

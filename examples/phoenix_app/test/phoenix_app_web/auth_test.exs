@@ -55,14 +55,17 @@ defmodule PhoenixAppWeb.AuthTest do
 
     assert json_response(denied, 400)["error"]["code"] == "captcha_required"
 
-    # Turnstile, played by the providers' stub.
+    # Turnstile, played by the providers' stub. A plain HTML form sends the
+    # token in the field the widget adds.
     Req.Test.stub(PhoenixApp.Providers, &Req.Test.json(&1, %{"success" => true}))
 
     conn =
       conn
       |> from_browser()
-      |> put_req_header("x-captcha-response", "token-from-the-widget")
-      |> post("/auth/request-password-reset", %{email: @user.email})
+      |> post("/auth/request-password-reset", %{
+        "email" => @user.email,
+        "cf-turnstile-response" => "token-from-the-widget"
+      })
 
     assert json_response(conn, 200) == %{"status" => true}
 

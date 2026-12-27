@@ -176,7 +176,7 @@ defmodule Authmk.Plugins.TwoFactor do
     else
       with {:ok, ctx} <-
              Challenge.put(ctx, Challenge.new(ctx, user, remember_me, "sign_in", opts)) do
-        {:challenge, challenge_body(opts), ctx}
+        {:challenge, challenge_body(ctx, opts), ctx}
       end
     end
   end
@@ -197,7 +197,7 @@ defmodule Authmk.Plugins.TwoFactor do
       }
 
       with {:ok, _two_factor} <- set_up(ctx, attrs, opts[:skip_verification_on_enable]) do
-        uri = TOTP.uri(secret, user, params.issuer || issuer(ctx, opts), opts[:totp_period])
+        uri = TOTP.uri(secret, user, params.issuer || issuer(ctx, opts), totp_period(ctx, opts))
         {:ok, %{totp_uri: uri, backup_codes: codes}, ctx}
       end
     end
@@ -222,7 +222,7 @@ defmodule Authmk.Plugins.TwoFactor do
     with :ok <- confirm(ctx, opts),
          {:ok, two_factor} <- set_up(ctx, user) do
       secret = TOTP.decrypt(config, two_factor.secret)
-      {:ok, %{totp_uri: TOTP.uri(secret, user, issuer(ctx, opts), opts[:totp_period])}, ctx}
+      {:ok, %{totp_uri: TOTP.uri(secret, user, issuer(ctx, opts), totp_period(ctx, opts))}, ctx}
     end
   end
 
@@ -231,7 +231,7 @@ defmodule Authmk.Plugins.TwoFactor do
     opts = Context.plugin_opts(ctx, __MODULE__)
 
     check = fn ctx, _data, two_factor ->
-      two_factor != nil and TOTP.verify(ctx, two_factor, params.code, opts[:totp_period])
+      two_factor != nil and TOTP.verify(ctx, two_factor, params.code, totp_period(ctx, opts))
     end
 
     case Challenge.take(ctx) do
@@ -359,7 +359,7 @@ defmodule Authmk.Plugins.TwoFactor do
 
   defp confirm_setup_with_totp(%Context{user: user, params: params} = ctx, opts) do
     with {:ok, two_factor} <- set_up(ctx, user) do
-      if TOTP.verify(ctx, two_factor, params.code, opts[:totp_period]),
+      if TOTP.verify(ctx, two_factor, params.code, totp_period(ctx, opts)),
         do: turn_on(ctx, user),
         else: {:error, Challenge.invalid_code()}
     end
@@ -458,13 +458,35 @@ defmodule Authmk.Plugins.TwoFactor do
     number |> rem(1_000_000) |> Integer.to_string() |> String.pad_leading(6, "0")
   end
 
-  defp challenge_body(opts) do
+  defp challenge_body(ctx, opts) do
     methods = ["totp"] ++ if(opts[:send_otp], do: ["otp"], else: []) ++ ["backup_code"]
     body = %{two_factor_redirect: true, two_factor_methods: methods}
 
-    if opts[:two_factor_page],
-      do: Map.put(body, :redirect_url, opts[:two_factor_page]),
-      else: body
+    case two_factor_page(ctx, opts) do
+      nil -> body
+      page -> Map.put(body, :redirect_url, page)
+    end
+  end
+
+  # The second step's page: fixed, or per tenant or request.
+  defp two_factor_page(ctx, opts) do
+    case opts[:two_factor_page] do
+      page when is_function(page, 1) ->
+        checked(page.(ctx), &(is_nil(&1) or is_binary(&1)), "two_factor_page", "a string or nil")
+
+      page ->
+        page
+    end
+  end
+
+  defp totp_period(ctx, opts) do
+    case opts[:totp_period] do
+      seconds when is_integer(seconds) ->
+        seconds
+
+      period ->
+        checked(period.(ctx), &(is_integer(&1) and &1 > 0), "totp_period", "a positive integer")
+    end
   end
 
   defp issuer(%Context{config: config} = ctx, opts) do

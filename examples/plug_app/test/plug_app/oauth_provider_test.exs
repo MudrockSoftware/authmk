@@ -94,11 +94,23 @@ defmodule PlugApp.OAuthProviderTest do
 
     assert get_path("/api/profile").status == 401
 
+    # The user's account page lists the apps they allowed.
+    assert [%{"client_name" => "Other App", "scopes" => ["openid", "profile", "offline_access"]}] =
+             json(get_path("/auth/oauth2/get-consents", browser))["consents"]
+
     # Signing out here ends the other app's tokens too, refresh token included.
     assert post_json("/auth/sign-out", %{}, browser).status == 200
 
     assert token(client, %{grant_type: "refresh_token", refresh_token: refresh_token}) ==
              %{"error" => "invalid_grant", "error_description" => "Unknown refresh token"}
+
+    # Back, the user takes their consent back: the app has to ask again.
+    browser = cookies(post_json("/auth/sign-in/email", Map.delete(@user, :name)))
+
+    assert json(post_json("/auth/oauth2/revoke-consent", %{client_id: client.client_id}, browser)) ==
+             %{"success" => true}
+
+    assert json(get_path("/auth/oauth2/get-consents", browser))["consents"] == []
   end
 
   test "the discovery document" do

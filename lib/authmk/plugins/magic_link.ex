@@ -13,7 +13,9 @@ defmodule Authmk.Plugins.MagicLink do
   | GET | `/magic-link/verify` | none |
 
   `POST /sign-in/magic-link` takes `email`, an optional `name` for new users,
-  and `callback_url`, `new_user_callback_url` and `error_callback_url`. It
+  `remember_me` (default `true`, kept with the link for the session it
+  makes), and `callback_url`, `new_user_callback_url` and
+  `error_callback_url`. It
   always answers the same way, so it doesn't reveal who has an account.
 
   The link opens `GET /magic-link/verify`, which signs the user in (their
@@ -66,7 +68,12 @@ defmodule Authmk.Plugins.MagicLink do
         path: "/sign-in/magic-link",
         handler: {__MODULE__, :send_link},
         rate_limit: [window: 60, max: 5],
-        params: [email: [type: :string, required: true], name: [type: :string]] ++ callbacks
+        params:
+          [
+            email: [type: :string, required: true],
+            name: [type: :string],
+            remember_me: [type: :boolean, default: true]
+          ] ++ callbacks
       ),
       Endpoint.new(
         name: :magic_link_verify,
@@ -99,7 +106,7 @@ defmodule Authmk.Plugins.MagicLink do
          {:ok, data} <- Verification.consume(ctx, @purpose, params.token),
          {:ok, user, status} <- find_or_sign_up(ctx, data, opts),
          {:ok, user} <- mark_verified(ctx, user) do
-      sign_in(ctx, user, status)
+      sign_in(ctx, user, status, data["remember_me"] != false)
     else
       {:error, %Error{code: :invalid_callback_url} = error} -> {:error, error}
       {:error, error} -> fail(ctx, error)
@@ -108,7 +115,7 @@ defmodule Authmk.Plugins.MagicLink do
 
   defp send_to(%Context{params: params} = ctx, email, opts) do
     token = if opts[:generate_token], do: opts[:generate_token].(email), else: Token.generate()
-    data = %{"email" => email, "name" => params.name}
+    data = %{"email" => email, "name" => params.name, "remember_me" => params.remember_me}
 
     with {:ok, token} <- Verification.create(ctx, @purpose, data, opts[:expires_in], token) do
       url =
@@ -147,13 +154,13 @@ defmodule Authmk.Plugins.MagicLink do
   defp mark_verified(_ctx, %{email_verified: true} = user), do: {:ok, user}
   defp mark_verified(ctx, user), do: Store.update(ctx, :user, user, %{email_verified: true})
 
-  defp sign_in(%Context{params: params} = ctx, user, status) do
+  defp sign_in(%Context{params: params} = ctx, user, status, remember_me) do
     destination =
       if status == :new,
         do: params.new_user_callback_url || params.callback_url,
         else: params.callback_url
 
-    case Sessions.sign_in(ctx, user) do
+    case Sessions.sign_in(ctx, user, remember_me) do
       {:ok, ctx} when is_nil(destination) -> {:ok, %{user: Serializer.user(ctx, user)}, ctx}
       {:ok, ctx} -> {:redirect, destination, ctx}
       {:challenge, %{redirect_url: url}, ctx} when is_binary(url) -> {:redirect, url, ctx}

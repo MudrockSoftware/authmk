@@ -23,15 +23,36 @@ defmodule Authmk.Credentials do
   """
   @spec check_password(Context.t(), struct() | nil, String.t()) :: :ok | {:error, Error.t()}
   def check_password(%Context{config: config} = ctx, user, password) do
-    hasher = config.password_hasher
-
     case user && account(ctx, user.id) do
-      %{password: hash} when is_binary(hash) ->
-        if hasher.verify(password, hash), do: :ok, else: {:error, Error.new(:invalid_password)}
+      %{password: hash} = account when is_binary(hash) ->
+        check_hash(ctx, account, password, hash)
 
       _no_password ->
-        hasher.no_user_verify()
+        config.password_hasher.no_user_verify()
         {:error, Error.new(:invalid_password)}
+    end
+  end
+
+  defp check_hash(%Context{config: config} = ctx, account, password, hash) do
+    case Enum.find(config.legacy_password_hashers || [], & &1.handles?(hash)) do
+      nil -> verify(config.password_hasher, password, hash)
+      legacy -> with :ok <- verify(legacy, password, hash), do: rehash(ctx, account, password)
+    end
+  end
+
+  defp verify(hasher, password, hash) do
+    if hasher.verify(password, hash), do: :ok, else: {:error, Error.new(:invalid_password)}
+  end
+
+  # An imported hash is replaced once the password is known to be right. A
+  # password the policy can't hash (too long for bcrypt) keeps its old one.
+  defp rehash(%Context{config: config} = ctx, account, password) do
+    with :ok <- PasswordPolicy.check_hashable(config, password),
+         {:ok, _account} <-
+           Store.update(ctx, :account, account, %{password: config.password_hasher.hash(password)}) do
+      :ok
+    else
+      _not_rehashed -> :ok
     end
   end
 

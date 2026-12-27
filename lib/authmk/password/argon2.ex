@@ -14,4 +14,7 @@ defmodule Authmk.Password.Argon2 do
 
   @impl true
   def no_user_verify, do: Argon2.no_user_verify()
+
+  @impl true
+  def handles?(hash), do: String.starts_with?(hash, "$argon2")
 end

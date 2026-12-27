@@ -143,11 +143,16 @@ It supports Cloudflare Turnstile (`:turnstile`), Google reCAPTCHA v2 and v3
  secret_key: System.fetch_env!("TURNSTILE_SECRET")}
 ```
 
-The client sends the widget's token in the `x-captcha-response` header. By
+The client sends the widget's token in the `x-captcha-response` header, or
+a plain HTML form sends it in the field the widget adds
+(`cf-turnstile-response`, `g-recaptcha-response`, `h-captcha-response`,
+`cf-captcha-response`) or as `captcha_response`. By
 default `sign_up_email`, `sign_in_email` and `request_password_reset` need
 one; `endpoints:` takes other endpoint names. For reCAPTCHA v3,
 `min_score:` (default `0.5`) is the lowest score let through. hCaptcha and
-CaptchaFox also check `site_key:` when you give it.
+CaptchaFox also check `site_key:` when you give it. `provider`,
+`secret_key` and `site_key` also take a function of the context, for a
+captcha per tenant; a `nil` secret means no captcha for that request.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -183,7 +188,7 @@ the rest you turn on by option:
 | `impossible_travel` | With `geo_lookup`, flags sign-ins too far from the last one; `action: :block` refuses them | `sign_in_blocked` |
 | `blocked_ips`, `ip_reputation` | IPs and CIDR ranges, or your own `fn ip -> :ok \| :block end` | `ip_blocked` |
 | `block_bots` | Refuses sign-in and sign-up from known automation tools | `bot_blocked` |
-| `proof_of_work` | `endpoints:` that need a solved challenge from `GET /auth/security/challenge` | `proof_of_work_required` |
+| `proof_of_work` | `endpoints:` that need a solved challenge from `GET /auth/security/challenge`, sent in the header or as `pow_challenge` and `pow_nonce` form fields | `proof_of_work_required` |
 
 `unique_canonical` tells a sign-up that its address is taken, which lets
 anyone test whether an address has an account. Turn it on only if that
@@ -235,6 +240,10 @@ Authmk.Plugins.AuditLog.log(MyApp.Auth, "report.exported",
 )
 ```
 
+With `tenants: true`, each event keeps the request's tenant (a `tenant`
+column: run `mix authmk.gen.migration`), the endpoints list only the
+request's tenant's events, and `list_events/2` and `log/3` take `tenant:`.
+
 Events older than `retention_days` (default 90; `nil` keeps them forever)
 are deleted at most once an hour, or when you call `prune/1`. A failing
 destination is logged and never stops a sign-in.
@@ -269,7 +278,7 @@ module.
 
 | Event | Metadata |
 | --- | --- |
-| `[:authmk, :endpoint, :start \| :stop \| :exception]` | `endpoint` (its name); on `:stop`, `result` (`:ok`, `:redirect`, `:error`...) |
+| `[:authmk, :endpoint, :start \| :stop \| :exception]` | `endpoint` (its name), `tenant` (or `nil`); on `:stop`, `result` (`:ok`, `:redirect`, `:error`...) |
 | `[:authmk, :store, :start \| :stop \| :exception]` | `model`, `operation` |
 | `[:authmk, :security, :event]` | `type`, `ip`, `user_id`, `details` |
 | `[:authmk, :audit_log, :event]` | `event`, the recorded event as a map |

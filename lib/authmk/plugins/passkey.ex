@@ -19,6 +19,10 @@ defmodule Authmk.Plugins.Passkey do
   | POST | `/passkey/update-passkey` | required |
   | POST | `/passkey/delete-passkey` | required |
 
+  `update-passkey` and `delete-passkey` take the passkey as `id`, or as
+  `passkey_id` from HTML forms (a field named `id` shadows the form
+  element's own `id`).
+
   The options endpoints answer with WebAuthn's JSON options, ready for
   `PublicKeyCredential.parseCreationOptionsFromJSON/1` and
   `parseRequestOptionsFromJSON/1`; send back `credential.toJSON()` as
@@ -34,6 +38,11 @@ defmodule Authmk.Plugins.Passkey do
 
   Passkeys registered without a `name` are named after their authenticator
   when its AAGUID is known (see `Authmk.Plugins.Passkey.Authenticators`).
+  For apps with several tenants, `origin`, `rp_id`, `rp_name` and
+  `user_verification` also take a function of the `Authmk.Context`: each
+  tenant can have its own host and name. A passkey belongs to the `rp_id`
+  it was registered for and works only there.
+
   Extension inputs (PRF, largeBlob, credProps) come from the
   `registration_extensions` and `authentication_extensions` options and the
   request's `extensions`; their results stay in the browser.
@@ -123,6 +132,9 @@ defmodule Authmk.Plugins.Passkey do
   def endpoints(opts) do
     registration_session = if opts[:sign_up], do: :optional, else: :required
     extensions = [extensions: [type: :map]]
+    # `passkey_id` for HTML forms, where a field named `id` shadows the
+    # form element's own `id` property.
+    passkey_id = [id: [type: :string], passkey_id: [type: :string]]
 
     [
       endpoint(
@@ -167,11 +179,11 @@ defmodule Authmk.Plugins.Passkey do
       endpoint(:list_passkeys, :get, "/passkey/list-user-passkeys", :list, session: :required),
       endpoint(:update_passkey, :post, "/passkey/update-passkey", :rename,
         session: :required,
-        params: [id: [type: :string, required: true], name: [type: :string, required: true]]
+        params: passkey_id ++ [name: [type: :string, required: true]]
       ),
       endpoint(:delete_passkey, :post, "/passkey/delete-passkey", :delete,
         session: :required,
-        params: [id: [type: :string, required: true]]
+        params: passkey_id
       )
     ]
   end
@@ -243,7 +255,7 @@ defmodule Authmk.Plugins.Passkey do
 
   @doc false
   def rename(%Context{params: params} = ctx) do
-    with {:ok, passkey} <- own_passkey(ctx, params.id),
+    with {:ok, passkey} <- own_passkey(ctx, params.passkey_id || params.id),
          {:ok, passkey} <- Store.update(ctx, :passkey, passkey, %{name: params.name}) do
       {:ok, %{passkey: Serializer.record(ctx, :passkey, passkey)}, ctx}
     end
@@ -251,7 +263,7 @@ defmodule Authmk.Plugins.Passkey do
 
   @doc false
   def delete(%Context{params: params} = ctx) do
-    with {:ok, passkey} <- own_passkey(ctx, params.id),
+    with {:ok, passkey} <- own_passkey(ctx, params.passkey_id || params.id),
          {:ok, _passkey} <- Store.delete(ctx, :passkey, passkey) do
       {:ok, %{status: true}, ctx}
     end
@@ -402,6 +414,9 @@ defmodule Authmk.Plugins.Passkey do
     end
   end
 
+  defp own_passkey(_ctx, nil),
+    do: {:error, Error.custom(:passkey_not_found, 404, "Passkey not found")}
+
   defp own_passkey(%Context{user: user} = ctx, id) do
     case Store.get_by(ctx, :passkey, id: id, user_id: user.id) do
       nil -> {:error, Error.custom(:passkey_not_found, 404, "Passkey not found")}
@@ -413,7 +428,7 @@ defmodule Authmk.Plugins.Passkey do
 
   defp settings(%Context{config: config, base_url: base_url, params: params} = ctx, ceremony) do
     opts = Context.plugin_opts(ctx, __MODULE__)
-    origin = opts[:origin] || base_origin(base_url)
+    origin = setting(opts, :origin, ctx) || base_origin(base_url)
 
     defaults =
       opts[
@@ -425,13 +440,37 @@ defmodule Authmk.Plugins.Passkey do
 
     %{
       origin: origin,
-      rp_id: opts[:rp_id] || origin |> List.wrap() |> hd() |> URI.parse() |> Map.fetch!(:host),
-      rp_name: opts[:rp_name] || config.app_name,
-      user_verification: opts[:user_verification],
+      rp_id:
+        setting(opts, :rp_id, ctx) ||
+          origin |> List.wrap() |> hd() |> URI.parse() |> Map.fetch!(:host),
+      rp_name: setting(opts, :rp_name, ctx) || config.app_name,
+      user_verification: setting(opts, :user_verification, ctx),
       timeout: opts[:challenge_expires_in],
       extensions: Map.merge(defaults, Map.get(params, :extensions) || %{})
     }
   end
+
+  # An option's value, or what its function of the context returns (a
+  # value per tenant or request). `nil` falls back to the default.
+  @user_verification ["required", "preferred", "discouraged"]
+
+  defp setting(opts, key, ctx) do
+    case opts[key] do
+      fun when is_function(fun, 1) -> check_setting(key, fun.(ctx))
+      value -> value
+    end
+  end
+
+  defp check_setting(:user_verification, value) when value in @user_verification, do: value
+  defp check_setting(:user_verification, nil), do: "preferred"
+  defp check_setting(:origin, value) when is_list(value), do: value
+
+  defp check_setting(key, value)
+       when key != :user_verification and (is_binary(value) or is_nil(value)),
+       do: value
+
+  defp check_setting(key, value),
+    do: raise(ArgumentError, "Passkey's #{key} function returned #{inspect(value)}")
 
   defp base_origin(base_url) do
     uri = URI.parse(base_url)

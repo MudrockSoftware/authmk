@@ -137,3 +137,54 @@ defmodule Authmk.AuditLogTest do
     assert metadata == %{"method" => "email", "code" => "invalid_credentials"}
   end
 end
+
+defmodule Authmk.AuditLogTenantsTest do
+  use Authmk.EmulationCase, async: true
+
+  alias Authmk.Plugins.AuditLog
+  alias Authmk.Test.Browser
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      tenant: &__MODULE__.tenant/1,
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.AuditLog, can_view_all: &__MODULE__.admin?/1, tenants: true}
+      ]
+
+    def tenant(conn), do: conn |> Plug.Conn.get_req_header("x-tenant") |> List.first()
+    def admin?(%{user: user}), do: String.starts_with?(user.email, "admin@")
+  end
+
+  @moduletag auth: Auth
+
+  defp in_tenant(tenant), do: %{Browser.new(Auth) | headers: [{"x-tenant", tenant}]}
+
+  defp listed(browser, path) do
+    {_browser, conn} = get(browser, path, %{limit: 100})
+    json(conn)["events"]
+  end
+
+  test "events keep their tenant, and each tenant sees only its own" do
+    {acme, _user} = sign_up(in_tenant("acme"), %{email: "admin@acme.example"})
+    {globex, _user} = sign_up(in_tenant("globex"), %{email: "admin@globex.example"})
+
+    acme_events = listed(acme, "/audit-log/list-all")
+    assert acme_events != []
+    assert Enum.all?(acme_events, &(&1["tenant"] == "acme"))
+    assert Enum.all?(listed(globex, "/audit-log/list-all"), &(&1["tenant"] == "globex"))
+    assert Enum.all?(listed(acme, "/audit-log/list"), &(&1["tenant"] == "acme"))
+
+    :ok = AuditLog.log(Auth, "report.exported", tenant: "acme")
+
+    assert [%{event: "report.exported"}] =
+             AuditLog.list_events(Auth, tenant: "acme", event: "report.exported").events
+
+    assert AuditLog.list_events(Auth, event: "report.exported").events == []
+  end
+end

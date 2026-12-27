@@ -63,6 +63,6 @@ defmodule Authmk.PluginTest do
     {_browser, _conn} = get(browser, "/ok")
 
     assert_received {[:authmk, :endpoint, :stop], ^ref, %{duration: _},
-                     %{endpoint: :ok, result: :ok}}
+                     %{endpoint: :ok, result: :ok, tenant: nil}}
   end
 end

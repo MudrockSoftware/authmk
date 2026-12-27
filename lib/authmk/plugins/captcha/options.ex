@@ -3,13 +3,20 @@ defmodule Authmk.Plugins.Captcha.Options do
 
   @schema NimbleOptions.new!(
             provider: [
-              type: {:in, [:turnstile, :recaptcha, :hcaptcha, :captchafox]},
-              required: true
+              type: {:or, [{:in, [:turnstile, :recaptcha, :hcaptcha, :captchafox]}, {:fun, 1}]},
+              required: true,
+              doc: "The provider, or a function of the context returning one."
             ],
-            secret_key: [type: :string, required: true],
+            secret_key: [
+              type: {:or, [:string, {:fun, 1}]},
+              required: true,
+              doc:
+                "The secret key, or a function of the context returning one (`nil` turns the captcha off for that request)."
+            ],
             site_key: [
-              type: :string,
-              doc: "Sent to providers that check it (hCaptcha, CaptchaFox)."
+              type: {:or, [:string, {:fun, 1}]},
+              doc:
+                "Sent to providers that check it (hCaptcha, CaptchaFox). Or a function of the context."
             ],
             endpoints: [
               type: {:list, :atom},

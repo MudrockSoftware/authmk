@@ -8,9 +8,10 @@ defmodule Authmk.Plugins.TwoFactor.Options do
                 "The name authenticator apps show: a string, or `fn ctx -> name end` (one per tenant, say). Defaults to the `app_name` option."
             ],
             totp_period: [
-              type: :pos_integer,
+              type: {:or, [:pos_integer, {:fun, 1}]},
               default: 30,
-              doc: "Seconds each authenticator code lasts."
+              doc:
+                "Seconds each authenticator code lasts, or `fn ctx -> seconds end` (one per tenant, say). Changing it breaks authenticator apps set up with the old value."
             ],
             skip_verification_on_enable: [
               type: :boolean,
@@ -56,9 +57,9 @@ defmodule Authmk.Plugins.TwoFactor.Options do
                 "Days a trusted device skips 2FA (refreshed on every sign-in): a number, or `fn ctx -> days end`."
             ],
             two_factor_page: [
-              type: :string,
+              type: {:or, [:string, {:fun, 1}]},
               doc:
-                "Where sign-ins that end in a redirect (social sign-in) send users for the second step."
+                "Where sign-ins that end in a redirect (social sign-in, magic links) send users for the second step: a path or URL, or `fn ctx -> page | nil end` for a page per tenant or request."
             ]
           )
 

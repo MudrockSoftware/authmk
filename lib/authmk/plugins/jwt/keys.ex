@@ -46,8 +46,29 @@ defmodule Authmk.Plugins.JWT.Keys do
     |> Map.merge(%{"kid" => key.id, "alg" => key.algorithm, "use" => "sig"})
   end
 
-  defp create(ctx, opts, algorithm) do
-    jwk = JOSE.JWK.generate_key(key_type(algorithm))
+  @doc """
+  Stores a private key from elsewhere (a `JOSE.JWK`) for `algorithm`, if
+  it can sign with it. It becomes the newest key, the one that signs.
+  """
+  def import(ctx, opts, jwk, algorithm) do
+    if signs?(jwk, algorithm), do: store(ctx, opts, jwk, algorithm), else: :error
+  end
+
+  defp signs?(jwk, algorithm) do
+    {_kty, fields} = JOSE.JWK.to_map(jwk)
+    signed = JOSE.JWT.sign(jwk, %{"alg" => algorithm}, %{"test" => true})
+    token = signed |> JOSE.JWS.compact() |> elem(1)
+
+    is_map_key(fields, "d") and
+      match?({true, _jwt, _jws}, JOSE.JWT.verify_strict(jwk, [algorithm], token))
+  rescue
+    _wrong_key -> false
+  end
+
+  defp create(ctx, opts, algorithm),
+    do: store(ctx, opts, JOSE.JWK.generate_key(key_type(algorithm)), algorithm)
+
+  defp store(ctx, opts, jwk, algorithm) do
     {_kty, private} = JOSE.JWK.to_map(jwk)
     {_kty, public} = jwk |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
     private_json = JSON.encode!(private)

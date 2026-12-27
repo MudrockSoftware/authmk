@@ -10,12 +10,20 @@ defmodule Authmk.Plugins.Captcha do
         ],
         ...
 
-  The client sends the widget's token in the `x-captcha-response` header.
+  The client sends the widget's token in the `x-captcha-response` header,
+  or, from a plain HTML form, in the field the provider's widget adds
+  (`cf-turnstile-response`, `g-recaptcha-response`, `h-captcha-response`,
+  `cf-captcha-response`) or a `captcha_response` field.
   Requests to the protected `endpoints` without it are refused
   (`captcha_required`), and so are those the provider turns down
   (`captcha_failed`) or, with reCAPTCHA v3, that score below `min_score`.
   When the provider can't be reached, the request is refused too
   (`captcha_unavailable`): bots don't get through an outage.
+
+  For apps with several tenants, `provider`, `secret_key` and `site_key`
+  also take a function of the `Authmk.Context`, so each tenant can have its
+  own keys. A `secret_key` function that returns `nil` turns the captcha off
+  for that request.
 
   ## Options
 
@@ -30,6 +38,15 @@ defmodule Authmk.Plugins.Captcha do
 
   @header "x-captcha-response"
 
+  # The fields the providers' widgets add to a form, and a generic one.
+  @fields %{
+    turnstile: "cf-turnstile-response",
+    recaptcha: "g-recaptcha-response",
+    hcaptcha: "h-captcha-response",
+    captchafox: "cf-captcha-response"
+  }
+  @generic_field "captcha_response"
+
   @verify_urls %{
     turnstile: "https://challenges.cloudflare.com/turnstile/v0/siteverify",
     recaptcha: "https://www.google.com/recaptcha/api/siteverify",
@@ -41,25 +58,52 @@ defmodule Authmk.Plugins.Captcha do
   def init(opts), do: NimbleOptions.validate!(opts, Options.schema())
 
   @impl true
-  def before_endpoint(endpoint, %Context{conn: conn} = ctx) do
+  def before_endpoint(endpoint, %Context{} = ctx) do
     opts = opts(ctx)
 
-    if endpoint in opts[:endpoints] do
-      case Plug.Conn.get_req_header(conn, @header) do
-        [token | _] when token != "" -> verify(ctx, opts, token)
-        _missing -> {:halt, error(:captcha_required)}
+    with true <- endpoint in opts[:endpoints],
+         %{secret_key: secret} = settings when is_binary(secret) <- settings(ctx, opts) do
+      case token(ctx, settings.provider) do
+        nil -> {:halt, error(:captcha_required)}
+        token -> verify(ctx, opts, settings, token)
       end
     else
-      {:cont, ctx}
+      _not_protected -> {:cont, ctx}
     end
   end
 
-  defp verify(ctx, opts, token) do
-    form =
-      [secret: opts[:secret_key], response: token, remoteip: Request.client_ip(ctx)] ++
-        if(opts[:site_key], do: [sitekey: opts[:site_key]], else: [])
+  # This request's provider and keys: fixed, or from functions of the context.
+  defp settings(ctx, opts) do
+    %{
+      provider: resolve(opts[:provider], ctx),
+      secret_key: resolve(opts[:secret_key], ctx),
+      site_key: resolve(opts[:site_key], ctx)
+    }
+  end
 
-    case HTTP.post_form(ctx, opts[:verify_url] || @verify_urls[opts[:provider]], form) do
+  defp resolve(value, ctx) when is_function(value, 1), do: value.(ctx)
+  defp resolve(value, _ctx), do: value
+
+  # The header first, then the form fields.
+  defp token(%Context{conn: conn, raw_params: params}, provider) do
+    header = Plug.Conn.get_req_header(conn, @header)
+    fields = [@fields[provider], @generic_field]
+
+    [List.first(header) | Enum.map(fields, &field(params, &1))]
+    |> Enum.find(&(is_binary(&1) and &1 != ""))
+  end
+
+  defp field(params, name) when is_map(params), do: params[name]
+  defp field(_params, _name), do: nil
+
+  defp verify(ctx, opts, settings, token) do
+    form =
+      [secret: settings.secret_key, response: token, remoteip: Request.client_ip(ctx)] ++
+        if(settings.site_key, do: [sitekey: settings.site_key], else: [])
+
+    url = opts[:verify_url] || @verify_urls[settings.provider]
+
+    case url && HTTP.post_form(ctx, url, form) do
       {:ok, 200, %{"success" => true} = answer} -> check_score(ctx, opts, answer)
       {:ok, 200, %{"success" => false}} -> {:halt, error(:captcha_failed)}
       _unreachable_or_odd -> {:halt, error(:captcha_unavailable)}

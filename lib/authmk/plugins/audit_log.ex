@@ -37,6 +37,11 @@ defmodule Authmk.Plugins.AuditLog do
       events. Without it, no one can through the endpoint.
     * `:retention_days` - default 90; `nil` keeps events forever.
     * `:events` - event names to record (default: all).
+    * `:tenants` - default `false`. With `true`, each event keeps the
+      request's tenant (`Authmk.Context`'s `tenant`, from authmk's `tenant`
+      option) in a `tenant` column, and the endpoints list only the events
+      of the request's tenant. Requests without a tenant see only events
+      without one.
     * `:destinations` - functions of one argument (the event map), called
       for every event, like `&MyApp.Audit.ship/1`. Errors are logged, never
       raised: a broken destination doesn't stop sign-ins.
@@ -70,28 +75,32 @@ defmodule Authmk.Plugins.AuditLog do
       can_view_all: [type: {:fun, 1}],
       retention_days: [type: {:or, [:pos_integer, nil]}, default: 90],
       events: [type: {:or, [{:in, [:all]}, {:list, :string}]}, default: :all],
-      destinations: [type: {:list, {:fun, 1}}, default: []]
+      destinations: [type: {:list, {:fun, 1}}, default: []],
+      tenants: [type: :boolean, default: false]
     )
   end
 
   @impl true
-  def schema(_opts) do
+  def schema(opts) do
+    tenant = if opts[:tenants], do: [tenant: [type: :string, index: true, input: false]], else: []
+
     %{
       audit_event: [
         plural: "audit_events",
-        fields: [
-          event: [type: :string, required: true, index: true, input: false],
-          # Without foreign keys: events outlive what they're about.
-          user_id: [type: :string, index: true, input: false],
-          actor_id: [type: :string, input: false],
-          # "user", or "service_account" for programs (Authmk.Plugins.ServiceAccount).
-          actor_type: [type: :string, input: false],
-          organization_id: [type: :string, index: true, input: false],
-          ip_address: [type: :string, input: false],
-          user_agent: [type: :string, input: false],
-          # JSON
-          metadata: [type: :text, input: false]
-        ]
+        fields:
+          [
+            event: [type: :string, required: true, index: true, input: false],
+            # Without foreign keys: events outlive what they're about.
+            user_id: [type: :string, index: true, input: false],
+            actor_id: [type: :string, input: false],
+            # "user", or "service_account" for programs (Authmk.Plugins.ServiceAccount).
+            actor_type: [type: :string, input: false],
+            organization_id: [type: :string, index: true, input: false],
+            ip_address: [type: :string, input: false],
+            user_agent: [type: :string, input: false],
+            # JSON
+            metadata: [type: :text, input: false]
+          ] ++ tenant
       ]
     }
   end
@@ -262,6 +271,11 @@ defmodule Authmk.Plugins.AuditLog do
         metadata: JSON.encode!(Map.reject(details[:metadata] || %{}, fn {_k, v} -> is_nil(v) end))
       }
 
+      attrs =
+        if opts[:tenants],
+          do: Map.put(attrs, :tenant, Map.get(details, :tenant, ctx.tenant)),
+          else: attrs
+
       _delivered =
         case Store.insert(ctx, :audit_event, attrs) do
           {:ok, event} -> deliver(ctx, opts, to_map(event))
@@ -299,8 +313,8 @@ defmodule Authmk.Plugins.AuditLog do
       )
 
   `opts`: `:actor` (a user or a service account), `:user_id`,
-  `:organization_id`, `:metadata`, and `:conn` for the address and user
-  agent.
+  `:organization_id`, `:metadata`, `:tenant` (with `tenants: true`), and
+  `:conn` for the address and user agent.
   """
   @spec log(module(), String.t(), keyword()) :: :ok
   def log(auth, name, opts \\ []) do
@@ -355,7 +369,7 @@ defmodule Authmk.Plugins.AuditLog do
 
   @doc false
   def list(%Context{params: params, user: user} = ctx) do
-    {:ok, query(ctx, params, %{user_id: id(user.id)}), ctx}
+    {:ok, query(ctx, params, %{user_id: id(user.id)}, ctx.tenant), ctx}
   end
 
   @doc false
@@ -364,7 +378,7 @@ defmodule Authmk.Plugins.AuditLog do
 
     if opts[:can_view_all] && opts[:can_view_all].(ctx) == true do
       filters = %{user_id: params.user_id, organization_id: params.organization_id}
-      {:ok, query(ctx, params, filters), ctx}
+      {:ok, query(ctx, params, filters, ctx.tenant), ctx}
     else
       {:error, Error.new(:forbidden)}
     end
@@ -372,7 +386,8 @@ defmodule Authmk.Plugins.AuditLog do
 
   @doc """
   Events, newest first. Filters: `:user_id`, `:organization_id`, `:event`;
-  `:limit` (at most 100) and `:offset`.
+  `:limit` (at most 100) and `:offset`. With `tenants: true`, `:tenant`
+  (only that tenant's events; without it, only events without a tenant).
   """
   @spec list_events(module(), keyword()) :: %{events: [map()], total: non_neg_integer()}
   def list_events(auth, filters \\ []) do
@@ -384,13 +399,15 @@ defmodule Authmk.Plugins.AuditLog do
       event: filters[:event]
     }
 
-    query(ctx, params, %{
-      user_id: id(filters[:user_id]),
-      organization_id: id(filters[:organization_id])
-    })
+    query(
+      ctx,
+      params,
+      %{user_id: id(filters[:user_id]), organization_id: id(filters[:organization_id])},
+      filters[:tenant]
+    )
   end
 
-  defp query(ctx, params, filters) do
+  defp query(ctx, params, filters, tenant) do
     base =
       Enum.reduce(
         Map.put(filters, :event, params.event),
@@ -400,6 +417,13 @@ defmodule Authmk.Plugins.AuditLog do
           {field, value}, query -> where(query, [e], field(e, ^field) == ^value)
         end
       )
+
+    base =
+      cond do
+        not Context.plugin_opts(ctx, __MODULE__)[:tenants] -> base
+        is_nil(tenant) -> where(base, [e], is_nil(e.tenant))
+        true -> where(base, [e], e.tenant == ^tenant)
+      end
 
     limit = params.limit |> max(1) |> min(100)
 
@@ -424,6 +448,7 @@ defmodule Authmk.Plugins.AuditLog do
       actor_id: event.actor_id,
       actor_type: event.actor_type,
       organization_id: event.organization_id,
+      tenant: Map.get(event, :tenant),
       ip_address: event.ip_address,
       user_agent: event.user_agent,
       metadata: JSON.decode!(event.metadata || "{}"),

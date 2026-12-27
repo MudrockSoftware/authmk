@@ -95,6 +95,31 @@ working. Any module that implements `Authmk.Password` (`hash/1`,
 `Authmk.Plugins.EmailPassword.set_password(MyApp.Auth, user, password)` gives
 one to a user who signed up another way, or fails with `password_already_set`.
 
+### Importing users
+
+`Authmk.Import` creates users from server code: for a CLI, an admin tool,
+or a move from another system. Users keep their id and password hash, and
+an authenticator app they already use:
+
+```elixir
+{:ok, user} =
+  Authmk.Import.user(MyApp.Auth, %{
+    id: old.id,
+    email: old.email,
+    email_verified: true,
+    password_hash: "$pbkdf2-sha256$27500$" <> salt <> "$" <> hash
+  })
+
+{:ok, backup_codes} = Authmk.Import.totp(MyApp.Auth, user, old.totp_secret_base32)
+```
+
+Hashes from systems that used PBKDF2 need
+`legacy_password_hashers: [Authmk.Password.PBKDF2]`: they are checked with
+it, and replaced with an Argon2id hash (your `password_hasher`) at the
+user's next sign-in. Hashers listed there implement `handles?/1`, which
+picks the hashes they check. Backup codes can't come over (other systems
+keep them hashed): hand out the new ones `totp/3` returns.
+
 ## Email verification
 
 A link is sent on sign-up with `require_email_verification`, or with

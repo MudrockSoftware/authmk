@@ -107,6 +107,14 @@ These come from `Authmk.Error.new/2`; `Authmk.Error.codes/0` lists them at runti
 | `user_already_exists` | 422 | A user with this email already exists |
 | `validation_failed` | 422 | Some fields are invalid |
 
+## `Authmk.Import`
+
+| Code | Status | Message |
+|---|---|---|
+| `invalid_password_hash` | 400 | No hasher handles this hash |
+| `invalid_totp_secret` | 400 | Invalid TOTP secret |
+| `two_factor_already_enabled` | 400 | Two-factor authentication is already on |
+
 ## Payments
 
 `Authmk.Payments` and the provider plugins built on it.
@@ -213,6 +221,7 @@ organization's access can also answer:
 | Code | Status | Message |
 |---|---|---|
 | `invalid_jwt` | 401 | The token isn't valid |
+| `invalid_key` | 400 | The key can't sign with this algorithm |
 
 ## `Authmk.Plugins.MultiSession`
 
@@ -225,6 +234,7 @@ organization's access can also answer:
 | Code | Status | Message |
 |---|---|---|
 | `client_not_found` | 404 | No such client |
+| `consent_not_found` | 404 | No such consent |
 | `insufficient_scope` | 403 | The token lacks a scope |
 | `invalid_client_metadata` | 400 | Describes the problem |
 | `invalid_logout_query` | 400 | The request expired or was changed |

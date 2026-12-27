@@ -75,7 +75,8 @@ passkey and account-settings components that work without JavaScript. See
 the [Phoenix and LiveView guide](guides/phoenix-and-liveview.md); SPAs,
 desktop and mobile apps are in [this guide](guides/api-clients.md), and
 moving from `phx.gen.auth`, Pow or Ash Authentication in the migration
-guides.
+guides. Users from other systems come over with their ids, password
+hashes (Bcrypt, PBKDF2) and authenticator apps through `Authmk.Import`.
 
 Clients then call `POST /auth/sign-up/email`, `POST /auth/sign-in/email`,
 `GET /auth/get-session` and so on. See `Authmk.Endpoints` and

@@ -232,6 +232,24 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
     delete_refresh(ctx, dynamic([r], r.session_id in ^session_ids))
   end
 
+  @doc "Ends every token a client holds for a user (the client's database id)."
+  def delete_for_user_client(ctx, user_id, client_db_id) do
+    :ok =
+      delete_refresh(
+        ctx,
+        dynamic([r], r.user_id == ^user_id and r.oauth_client_id == ^client_db_id)
+      )
+
+    _count =
+      Store.delete_all(
+        ctx,
+        :oauth_access_token,
+        dynamic([a], a.user_id == ^user_id and a.oauth_client_id == ^client_db_id)
+      )
+
+    :ok
+  end
+
   defp delete_refresh(ctx, condition) do
     query = from(r in Store.module(ctx, :oauth_refresh_token), where: ^condition)
     ids = Store.list(ctx, :oauth_refresh_token, select(query, [r], r.id))

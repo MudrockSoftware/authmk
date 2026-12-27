@@ -3,18 +3,22 @@ defmodule Authmk.Plugins.Passkey.Options do
 
   @schema NimbleOptions.new!(
             origin: [
-              type: {:or, [:string, {:list, :string}]},
+              type: {:or, [:string, {:list, :string}, {:fun, 1}]},
               doc:
-                "The origin(s) of the pages that call WebAuthn, like `https://app.example.com`. Defaults to the base URL's."
+                "The origin(s) of the pages that call WebAuthn, like `https://app.example.com`, or a function of the context. Defaults to the base URL's."
             ],
             rp_id: [
-              type: :string,
+              type: {:or, [:string, {:fun, 1}]},
               doc:
-                "The relying party id: the domain passkeys belong to. Defaults to the origin's host."
+                "The relying party id: the domain passkeys belong to, or a function of the context. Defaults to the origin's host."
             ],
-            rp_name: [type: :string, doc: "The name authenticators show. Defaults to `app_name`."],
+            rp_name: [
+              type: {:or, [:string, {:fun, 1}]},
+              doc:
+                "The name authenticators show, or a function of the context. Defaults to `app_name`."
+            ],
             user_verification: [
-              type: {:in, ["required", "preferred", "discouraged"]},
+              type: {:or, [{:in, ["required", "preferred", "discouraged"]}, {:fun, 1}]},
               default: "preferred",
               doc:
                 "Whether authenticators must verify the user (PIN, biometrics). Passkeys that did count as two factors."

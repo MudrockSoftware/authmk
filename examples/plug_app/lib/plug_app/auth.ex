@@ -4,6 +4,9 @@ defmodule PlugApp.Auth do
     repo: PlugApp.Repo,
     # A field of the app's own: shown and edited in the dashboard too.
     schema: [user: [additional_fields: [company: [type: :string]]]],
+    # Users imported from a system that hashed passwords with PBKDF2
+    # (Authmk.Import) sign in with them, and get Argon2id hashes then.
+    legacy_password_hashers: [Authmk.Password.PBKDF2],
     plugins: [
       # Reset links requested without redirect_to open this page.
       {Authmk.Plugins.EmailPassword, reset_password_page: "/reset-password"},

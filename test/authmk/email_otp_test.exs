@@ -331,3 +331,75 @@ defmodule Authmk.EmailOTPOptionsTest do
     refute_received {:otp, _email, _type, _otp}
   end
 end
+
+defmodule Authmk.EmailOTPTypesTest do
+  use Authmk.EmulationCase, async: true
+
+  alias Authmk.Plugins.EmailOTP
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.EmailOTP, send_otp: &__MODULE__.send_otp/2, types: [:sign_in]}
+      ]
+
+    def send_otp(%{email: email, otp: otp, type: type}, _ctx),
+      do: send(self(), {:otp, email, type, otp})
+  end
+
+  @moduletag auth: Auth
+
+  test "only the enabled types are sent and their endpoints exist", %{browser: browser} do
+    {browser, _user} = sign_up(browser)
+    {browser, _conn} = post(browser, "/sign-out")
+
+    {browser, conn} =
+      post(browser, "/email-otp/send-verification-otp", %{
+        email: "ada@example.com",
+        type: "forget-password"
+      })
+
+    assert json(conn)["error"]["code"] == "invalid_otp_type"
+    refute_received {:otp, _email, _type, _otp}
+
+    {browser, conn} =
+      post(browser, "/email-otp/check-verification-otp", %{
+        email: "ada@example.com",
+        type: "email-verification",
+        otp: "123456"
+      })
+
+    assert json(conn)["error"]["code"] == "invalid_otp_type"
+
+    {browser, conn} = post(browser, "/forget-password/email-otp", %{email: "ada@example.com"})
+    assert conn.status == 404
+
+    {browser, conn} =
+      post(browser, "/email-otp/send-verification-otp", %{
+        email: "ada@example.com",
+        type: "sign-in"
+      })
+
+    assert json(conn) == %{"success" => true}
+    assert_received {:otp, "ada@example.com", :sign_in, otp}
+
+    {_browser, conn} = post(browser, "/sign-in/email-otp", %{email: "ada@example.com", otp: otp})
+    assert json(conn)["user"]["email"] == "ada@example.com"
+  end
+
+  test "overriding email verification needs the email verification type" do
+    assert_raise ArgumentError, ~r/email_verification/, fn ->
+      EmailOTP.init(
+        send_otp: fn _data, _ctx -> :ok end,
+        types: [:sign_in],
+        override_default_email_verification: true
+      )
+    end
+  end
+end

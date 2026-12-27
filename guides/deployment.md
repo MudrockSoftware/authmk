@@ -26,6 +26,11 @@ public URL, like `https://example.com`. authmk builds email links from it and
 trusts it as an origin. For several domains or preview deployments, use an
 allow list instead (see `Authmk.BaseURL`).
 
+An app that serves authmk under a different path per tenant (like
+`/orgs/acme/auth`) sets `endpoint_base_url: &MyApp.Auth.endpoint_base_url/1`,
+a function of the context that returns that URL, so links in emails open in
+the tenant they were asked for.
+
 ## Migrations in releases
 
 authmk's migrations are normal Ecto migrations in `priv/repo/migrations`, so

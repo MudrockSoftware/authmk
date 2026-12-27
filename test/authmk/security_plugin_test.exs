@@ -216,4 +216,31 @@ defmodule Authmk.SecurityPluginTest do
 
     assert json(conn)["error"]["code"] == "email_already_used"
   end
+
+  @tag auth: PowAuth
+  test "a form sends the solved challenge as fields", %{browser: browser} do
+    {browser, conn} = get(browser, "/security/challenge")
+    challenge = json(conn)["challenge"]
+
+    fields = %{
+      "email" => "ada@example.com",
+      "password" => "correct horse",
+      "name" => "Ada",
+      "pow_challenge" => challenge,
+      "pow_nonce" => ProofOfWork.solve(challenge, 8),
+      "authmk_redirect" => "/welcome"
+    }
+
+    {_browser, conn} = post_form(browser, "/sign-up/email", fields)
+    assert conn.status == 303
+    assert Plug.Conn.get_resp_header(conn, "location") == ["/welcome"]
+
+    # Used up.
+    {_browser, conn} =
+      post_form(browser, "/sign-up/email", %{fields | "email" => "bob@example.com"})
+
+    assert conn.status == 303
+    assert [location] = Plug.Conn.get_resp_header(conn, "location")
+    assert location =~ "error=proof_of_work_required"
+  end
 end

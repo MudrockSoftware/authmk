@@ -60,6 +60,30 @@ defmodule Authmk.JWTTest do
     assert {:ok, _claims} = JWT.verify(Auth, header_token)
   end
 
+  test "a key from another system signs from now on", %{browser: browser} do
+    jwk = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_kty, private} = JOSE.JWK.to_map(jwk)
+    {_kty, public} = jwk |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    assert {:ok, kid} = JWT.import_key(Auth, private)
+    {browser, _user} = sign_up(browser)
+    token = token(browser)
+
+    assert JOSE.JWS.peek_protected(token) |> JSON.decode!() |> Map.fetch!("kid") == kid
+
+    assert {true, _jwt, _jws} =
+             JOSE.JWT.verify_strict(JOSE.JWK.from_map(public), ["EdDSA"], token)
+
+    assert [%{"kid" => ^kid}] = jwks(browser)
+
+    rsa = JOSE.JWK.generate_key({:rsa, 2048})
+    {_kty, rsa_private} = JOSE.JWK.to_map(rsa)
+    assert {:error, %{code: :invalid_key}} = JWT.import_key(Auth, rsa_private)
+    assert {:error, %{code: :invalid_key}} = JWT.import_key(Auth, public)
+    assert {:error, %{code: :invalid_key}} = JWT.import_key(Auth, "not a pem")
+    assert {:error, %{code: :invalid_key}} = JWT.import_key(Auth, private, algorithm: "RS256")
+  end
+
   test "private keys are stored encrypted", %{browser: browser} do
     {browser, _user} = sign_up(browser)
     _token = token(browser)

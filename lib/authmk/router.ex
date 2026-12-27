@@ -14,7 +14,8 @@ defmodule Authmk.Router do
   Plug/Phoenix error handling with `errors: [rescue: false]`.
 
   Each request emits `[:authmk, :endpoint, :start | :stop | :exception]`
-  telemetry events.
+  telemetry events, with the `auth` module, the `endpoint`'s name, the
+  request's `tenant` (or `nil`) and, on `:stop`, the `result`.
   """
 
   import Plug.Conn
@@ -209,8 +210,8 @@ defmodule Authmk.Router do
   end
 
   # The endpoint's telemetry span around `run`, which returns `{ctx, result}`.
-  defp measure(%Context{config: config, endpoint: endpoint}, run) do
-    metadata = %{auth: config.auth, endpoint: endpoint.name}
+  defp measure(%Context{config: config, endpoint: endpoint, tenant: tenant}, run) do
+    metadata = %{auth: config.auth, endpoint: endpoint.name, tenant: tenant}
 
     :telemetry.span([:authmk, :endpoint], metadata, fn ->
       {ctx, result} = run.()

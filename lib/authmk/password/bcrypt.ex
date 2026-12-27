@@ -27,5 +27,8 @@ if Code.ensure_loaded?(Bcrypt) do
 
     @impl true
     def max_bytes, do: 72
+
+    @impl true
+    def handles?(hash), do: String.starts_with?(hash, ["$2a$", "$2b$", "$2y$"])
   end
 end

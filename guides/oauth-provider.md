@@ -204,6 +204,12 @@ with `"dpop_bound_access_tokens" => true` must use DPoP (RFC 9449).
     `backchannel_logout_uri` are told with a signed logout token, and the
     access and refresh tokens that session gave out end with it.
 
+  * `GET /auth/oauth2/get-consents` lists the clients the signed-in user
+    agreed to, with their scopes; `POST /auth/oauth2/revoke-consent`
+    (`client_id`) takes that back: the client must ask again, and every
+    token it holds for the user ends. From server code (an admin console),
+    `list_consents/3` and `revoke_consent/4`.
+
 Anyone who can register a client chooses its `jwks_uri` and
 `backchannel_logout_uri`, so authmk only sends requests there over HTTPS,
 to public addresses (checked when connecting). Your own apps listed in
@@ -389,8 +395,19 @@ With `tenants: true`:
     tenants. Limit who may sign in to a tenant's clients with
     `reference_access`.
 
+  * Consents are listed and revoked within the request's tenant.
+
 `client_reference`, `client_id_metadata_documents` and
 `Authmk.Plugins.DeviceAuthorization` aren't supported with tenants yet.
+
+### Moving from another provider
+
+Clients keep their ids and secrets: `create_client(MyApp.Auth, metadata,
+client_id: "grafana", client_secret: old_secret)`. Signing keys come over
+with `Authmk.Plugins.JWT.import_key(MyApp.Auth, private_jwk_or_pem,
+algorithm: "RS256", tenant: "acme")`; the key signs from then on, under a
+new `kid`. Users come over with `Authmk.Import` (see
+[Email, password and sessions](email-password-and-sessions.md#importing-users)).
 
 ## Devices and CLIs
 

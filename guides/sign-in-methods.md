@@ -50,8 +50,8 @@ A server-rendered page turns 2FA on with `Authmk.run/4` (see
 [Phoenix and LiveView](phoenix-and-liveview.md#controllers)), since a form
 posting straight to `/two-factor/enable` can't show the URI and codes.
 
-Apps with several tenants can give `issuer` and `trust_device_days` as
-functions of the request's context: `issuer: &MyApp.Auth.issuer/1`, with
+Apps with several tenants can give `issuer`, `trust_device_days`,
+`totp_period` and `two_factor_page` as functions of the request's context: `issuer: &MyApp.Auth.issuer/1`, with
 `def issuer(ctx), do: MyApp.Tenants.name(ctx.tenant)`. State the app keeps
 about a sign-in in its own hooks (`Authmk.Context.put_sign_in_data/3`)
 travels with the challenge, so the hooks that see the session made by
@@ -102,6 +102,9 @@ included. `GET /auth/passkey/list-user-passkeys`,
 `POST /auth/passkey/update-passkey` (`id`, `name`) and
 `POST /auth/passkey/delete-passkey` (`id`) manage them.
 
+Apps with several tenants can give `origin`, `rp_id`, `rp_name` and
+`user_verification` as functions of the request's context.
+
 Security notes: a response made for another origin or `rp_id` is refused.
 Each challenge works once, from the browser that asked for it. A passkey
 whose counter goes backwards is refused (`passkey_cloned`). A passkey that
@@ -137,6 +140,8 @@ The link opens `GET /auth/magic-link/verify`, which signs the user in and
 redirects to `callback_url` (`new_user_callback_url` for new users; errors
 go to `error_callback_url` as `?error=<code>`). Without a `callback_url`, it
 answers with JSON. Unknown emails sign up, unless `disable_sign_up: true`.
+The session is remembered across browser restarts unless the request for
+the link had `"remember_me": false`.
 
 Security notes: the answer is the same whether or not the email has an
 account. A link works once, expires after `expires_in`, and is stored
@@ -179,7 +184,9 @@ Unknown emails sign up, unless `disable_sign_up: true`. The rest:
     `POST /auth/email-otp/change-email` (`new_email`, `otp`), signed in
 
 With `override_default_email_verification: true`, codes replace authmk's
-verification links everywhere.
+verification links everywhere. `types:` limits the plugin to some code
+types, like `types: [:sign_in]`: the endpoints of the others are left out,
+and asking for their codes gets `invalid_otp_type`.
 
 Security notes: sending a code answers the same whether or not the email
 has an account. Codes are stored encrypted, expire after `expires_in`

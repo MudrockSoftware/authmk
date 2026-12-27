@@ -32,6 +32,8 @@ defmodule Authmk.Plugins.OAuthProvider do
   | POST | `/oauth2/update-client`, `/oauth2/delete-client` | required |
   | POST | `/oauth2/client/rotate-secret` | required |
   | GET | `/oauth2/public-client` | none |
+  | GET | `/oauth2/get-consents` | required |
+  | POST | `/oauth2/revoke-consent` | required |
 
   ## The flow
 
@@ -107,6 +109,7 @@ defmodule Authmk.Plugins.OAuthProvider do
     Authorize,
     ClientEndpoints,
     Clients,
+    Consents,
     Introspection,
     Logout,
     Metadata,
@@ -270,6 +273,13 @@ defmodule Authmk.Plugins.OAuthProvider do
       ),
       endpoint(:oauth2_public_client, :get, "/oauth2/public-client", {ClientEndpoints, :public},
         params: client_id
+      ),
+      endpoint(:oauth2_get_consents, :get, "/oauth2/get-consents", {Consents, :list},
+        session: :required
+      ),
+      endpoint(:oauth2_revoke_consent, :post, "/oauth2/revoke-consent", {Consents, :revoke},
+        session: :required,
+        params: client_id
       )
     ] ++ registration(opts)
   end
@@ -338,7 +348,9 @@ defmodule Authmk.Plugins.OAuthProvider do
 
   Options: `:user_id` and `:reference_id` (an organization) own it;
   `skip_consent: true` for your own first-party apps, and `:client_id` to
-  choose their id (to list it in `trusted_clients`). With `tenants`, pass
+  choose their id (to list it in `trusted_clients`), and `:client_secret`
+  to keep a confidential client's secret from another system (16 to 255
+  characters; stored hashed like the others). With `tenants`, pass
   the client's tenant as `:tenant` (it becomes its `reference_id`); a
   `client_id` taken in that tenant gives `invalid_client_metadata`.
 
@@ -348,7 +360,11 @@ defmodule Authmk.Plugins.OAuthProvider do
   @spec create_client(module(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def create_client(auth, metadata, opts \\ []) do
     ctx = server_ctx(auth, opts[:tenant])
-    owner = Map.new(Keyword.take(opts, [:user_id, :reference_id, :skip_consent, :client_id]))
+
+    owner =
+      Map.new(
+        Keyword.take(opts, [:user_id, :reference_id, :skip_consent, :client_id, :client_secret])
+      )
 
     case Clients.create(ctx, metadata, owner) do
       {:ok, client, secret} -> {:ok, Clients.to_metadata(client, secret)}
@@ -356,6 +372,26 @@ defmodule Authmk.Plugins.OAuthProvider do
       {:error, %Error{} = error} -> {:error, error}
     end
   end
+
+  @doc """
+  The clients a user has agreed to: a list of maps with `client_id`,
+  `client_name`, `client_uri`, `logo_uri`, `scopes`, `created_at` and
+  `updated_at`, newest first. With `tenants`, pass the `tenant:` to look in.
+  Signed-in users get their own from `GET /oauth2/get-consents`.
+  """
+  @spec list_consents(module(), term(), keyword()) :: [map()]
+  def list_consents(auth, user_id, opts \\ []),
+    do: Consents.for_user(server_ctx(auth, opts[:tenant]), user_id)
+
+  @doc """
+  Takes back a user's consent to a client (by `client_id`): the client must
+  ask again, and every token it holds for the user ends. With `tenants`,
+  pass the `tenant:`. Signed-in users do it with
+  `POST /oauth2/revoke-consent`.
+  """
+  @spec revoke_consent(module(), term(), String.t(), keyword()) :: :ok | {:error, Error.t()}
+  def revoke_consent(auth, user_id, client_id, opts \\ []),
+    do: Consents.revoke_for(server_ctx(auth, opts[:tenant]), user_id, client_id)
 
   @doc """
   What a consent page shows about a client: `client_name`, `client_uri`,

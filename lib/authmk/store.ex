@@ -53,9 +53,22 @@ defmodule Authmk.Store do
   @doc "Inserts a record. `mode` is `:input` for request params, `:internal` otherwise."
   @spec insert(Context.t(), atom(), map(), :input | :internal) ::
           {:ok, struct()} | {:error, Error.t()}
-  def insert(ctx, model, attrs, mode \\ :internal) do
+  def insert(ctx, model, attrs, mode \\ :internal),
+    do: insert_struct(ctx, model, struct(module(ctx, model)), attrs, mode)
+
+  @doc """
+  Inserts a record with the primary key `id`, for data imported from another
+  system. With `:id` (integer) keys, the database's sequence doesn't move:
+  PostgreSQL apps import before creating other records, or set it after.
+  """
+  @spec insert_with_id(Context.t(), atom(), term(), map()) ::
+          {:ok, struct()} | {:error, Error.t()}
+  def insert_with_id(ctx, model, id, attrs),
+    do: insert_struct(ctx, model, struct(module(ctx, model), id: id), attrs, :internal)
+
+  defp insert_struct(ctx, model, struct, attrs, mode) do
     with {:ok, attrs} <- Hooks.before_write(:before_create, model, attrs, ctx),
-         changeset = changeset(ctx, model, struct(module(ctx, model)), attrs, mode),
+         changeset = changeset(ctx, model, struct, attrs, mode),
          {:ok, record} <- write(ctx, model, :insert, changeset) do
       Hooks.after_write(:after_create, model, record, ctx)
       {:ok, record}

@@ -23,6 +23,7 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
     challenge = :sha256 |> :crypto.hash(verifier) |> Base.url_encode64(padding: false)
 
     conn = conn |> from_browser() |> post("/auth/sign-up/email", @user)
+    user_id = json_response(conn, 200)["user"]["id"]
 
     conn =
       conn
@@ -72,6 +73,14 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
     assert json_response(profile, 200) == %{"name" => "Ada"}
     assert build_conn() |> get("/api/profile") |> response(401)
 
+    # The user's account page lists the apps they allowed.
+    assert [%{"client_name" => "Other App"}] =
+             conn
+             |> recycle()
+             |> get("/auth/oauth2/get-consents")
+             |> json_response(200)
+             |> Map.fetch!("consents")
+
     # Signing out here ends the other app's tokens too, refresh token included.
     conn |> recycle() |> from_browser() |> post("/auth/sign-out") |> json_response(200)
 
@@ -79,6 +88,10 @@ defmodule PhoenixAppWeb.OAuthProviderTest do
            |> token(%{grant_type: "refresh_token", refresh_token: tokens["refresh_token"]})
            |> json_response(400)
            |> Map.fetch!("error") == "invalid_grant"
+
+    # An admin takes the consent back for the user: the app has to ask again.
+    assert :ok = OAuthProvider.revoke_consent(PhoenixApp.Auth, user_id, client.client_id)
+    assert OAuthProvider.list_consents(PhoenixApp.Auth, user_id) == []
   end
 
   # The other app's server, calling the token endpoint with its secret.

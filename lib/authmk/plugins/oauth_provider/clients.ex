@@ -39,16 +39,16 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   @doc """
   Registers a client from RFC 7591 metadata (string keys). `owner` sets
   `user_id`, `reference_id`, `skip_consent` and (from server code, for
-  first-party apps) `client_id`, which clients can't choose. With tenants,
+  first-party apps and imports) `client_id` and `client_secret`, which
+  clients can't choose. With tenants,
   the client belongs to the context's tenant, whatever `reference_id`
   says. Returns the client and its secret, shown only now.
   """
   def create(ctx, metadata, owner \\ %{}) do
     with {:ok, attrs} <- validate(ctx, metadata),
          {:ok, client_id} <- client_id(owner[:client_id]),
-         :ok <- client_id_free(ctx, client_id) do
-      secret = if uses_secret?(attrs.token_endpoint_auth_method), do: Token.generate(32)
-
+         :ok <- client_id_free(ctx, client_id),
+         {:ok, secret} <- secret(attrs, owner[:client_secret]) do
       attrs =
         attrs
         |> Map.merge(%{
@@ -60,6 +60,17 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
 
       with {:ok, client} <- Store.insert(ctx, :oauth_client, attrs, :internal),
            do: {:ok, client, secret}
+    end
+  end
+
+  # A secret kept from another system, or a new one.
+  defp secret(attrs, chosen) do
+    cond do
+      not uses_secret?(attrs.token_endpoint_auth_method) and is_nil(chosen) -> {:ok, nil}
+      not uses_secret?(attrs.token_endpoint_auth_method) -> invalid("This client has no secret")
+      is_nil(chosen) -> {:ok, Token.generate(32)}
+      is_binary(chosen) and byte_size(chosen) in 16..255 -> {:ok, chosen}
+      true -> invalid("client_secret must be 16 to 255 characters")
     end
   end
 

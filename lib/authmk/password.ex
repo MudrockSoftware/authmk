@@ -2,6 +2,11 @@ defmodule Authmk.Password do
   @moduledoc """
   Behaviour for password hashers. The default is `Authmk.Password.Argon2`
   (Argon2id). Set `password_hasher:` in config to use another one.
+
+  Passwords imported from another system keep their hashes: list their
+  hashers in `legacy_password_hashers` (like `Authmk.Password.PBKDF2`).
+  Once a user signs in with the right password, it is hashed again with
+  `password_hasher`.
   """
 
   @doc "Hashes a password."
@@ -24,5 +29,11 @@ defmodule Authmk.Password do
   """
   @callback max_bytes() :: pos_integer()
 
-  @optional_callbacks max_bytes: 0
+  @doc """
+  Whether a hash is this hasher's. Needed by hashers listed in
+  `legacy_password_hashers`, which only check hashes they handle.
+  """
+  @callback handles?(hash :: String.t()) :: boolean()
+
+  @optional_callbacks max_bytes: 0, handles?: 1
 end

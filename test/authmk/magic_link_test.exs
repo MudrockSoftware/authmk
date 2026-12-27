@@ -72,6 +72,28 @@ defmodule Authmk.MagicLinkTest do
     assert Repo.aggregate("users", :count) == 1
   end
 
+  test "remember_me goes with the link", %{browser: browser} do
+    {browser, _user} = sign_up(browser)
+    {browser, _conn} = post(browser, "/sign-out")
+
+    {browser, url} =
+      request_link(browser, %{
+        email: "ada@example.com",
+        remember_me: false,
+        callback_url: "/dashboard"
+      })
+
+    {_browser, conn} = open(browser, url)
+    assert redirected_to(conn) == "/dashboard"
+    refute Map.has_key?(conn.resp_cookies["authmk.session_token"], :max_age)
+    assert conn.resp_cookies["authmk.dont_remember"]
+
+    # The default stays: remembered.
+    {browser, url} = request_link(browser, %{email: "ada@example.com"})
+    {_browser, conn} = open(browser, url)
+    assert conn.resp_cookies["authmk.session_token"].max_age > 0
+  end
+
   test "a link works once", %{browser: browser} do
     {browser, url} =
       request_link(browser, %{
@@ -131,6 +153,44 @@ defmodule Authmk.MagicLinkTest do
 
     def send_magic_link(%{email: email, url: url}, _ctx),
       do: send(self(), {:magic_link, email, url})
+  end
+
+  defmodule TwoFactorPageAuth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.TwoFactor,
+         skip_verification_on_enable: true, two_factor_page: &__MODULE__.two_factor_page/1},
+        {Authmk.Plugins.MagicLink, send_magic_link: &__MODULE__.send_magic_link/2}
+      ]
+
+    def send_magic_link(%{email: email, url: url}, _ctx),
+      do: send(self(), {:magic_link, email, url})
+
+    # The second step, then on to where the link was going.
+    def two_factor_page(%{raw_params: %{"callback_url" => next}}),
+      do: "/2fa?" <> URI.encode_query(next: next)
+
+    def two_factor_page(_ctx), do: "/2fa"
+  end
+
+  @tag auth: TwoFactorPageAuth
+  test "the second step's page can depend on the request", %{browser: browser} do
+    {browser, _user} = sign_up(browser)
+    {browser, _conn} = post(browser, "/two-factor/enable", %{password: "correct horse"})
+    {browser, _conn} = post(browser, "/sign-out")
+
+    {browser, url} =
+      request_link(browser, %{email: "ada@example.com", callback_url: "/dashboard"})
+
+    {browser, conn} = open(browser, url)
+    assert redirected_to(conn) == "/2fa?next=%2Fdashboard"
+    assert signed_in_user(browser) == nil
   end
 
   @tag auth: TwoFactorAuth

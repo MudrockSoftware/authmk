@@ -36,6 +36,10 @@ defmodule Authmk.Plugins.EmailOTP do
   address, then sends it with the new email. The code only works for the
   user who asked.
 
+  `types` limits which codes the plugin handles: with `types: [:sign_in]`,
+  only the sign-in endpoints exist and other code types are refused as
+  `invalid_otp_type`.
+
   With `override_default_email_verification: true`, the codes replace
   authmk's verification links everywhere (sign-up, sign-in with an
   unverified email, `POST /send-verification-email`).
@@ -72,55 +76,77 @@ defmodule Authmk.Plugins.EmailOTP do
   @strict [window: 60, max: 3]
 
   @impl true
-  def init(opts), do: NimbleOptions.validate!(opts, Options.schema())
+  def init(opts) do
+    opts = NimbleOptions.validate!(opts, Options.schema())
+
+    if opts[:override_default_email_verification] and :email_verification not in opts[:types],
+      do:
+        raise(
+          ArgumentError,
+          "override_default_email_verification needs :email_verification in EmailOTP's :types"
+        )
+
+    opts
+  end
 
   @impl true
-  def endpoints(_opts) do
+  def endpoints(opts) do
+    types = Keyword.get(opts, :types, Options.types())
     email = [email: [type: :string, required: true]]
     otp = [otp: [type: :string, required: true]]
     type = [type: [type: :string, required: true]]
 
     [
-      endpoint(:send_verification_otp, "/email-otp/send-verification-otp", :send_otp,
-        rate_limit: @strict,
-        params: email ++ type
-      ),
-      endpoint(:check_verification_otp, "/email-otp/check-verification-otp", :check_otp,
-        rate_limit: @strict,
-        params: email ++ type ++ otp
-      ),
-      endpoint(:sign_in_email_otp, "/sign-in/email-otp", :sign_in,
-        rate_limit: @strict,
-        params:
-          email ++ otp ++ [name: [type: :string], remember_me: [type: :boolean, default: true]]
-      ),
-      endpoint(:verify_email_otp, "/email-otp/verify-email", :verify_email,
-        session: :optional,
-        rate_limit: @strict,
-        params: email ++ otp
-      ),
-      endpoint(:forget_password_email_otp, "/forget-password/email-otp", :forget_password,
-        rate_limit: @strict,
-        params: email
-      ),
-      endpoint(:reset_password_email_otp, "/email-otp/reset-password", :reset_password,
-        rate_limit: @strict,
-        params: email ++ otp ++ [password: [type: :string, required: true]]
-      ),
-      endpoint(
-        :request_email_change_otp,
-        "/email-otp/request-email-change",
-        :request_email_change,
-        session: :required,
-        rate_limit: @strict,
-        params: [new_email: [type: :string, required: true]]
-      ),
-      endpoint(:change_email_otp, "/email-otp/change-email", :change_email,
-        session: :required,
-        rate_limit: @strict,
-        params: [new_email: [type: :string, required: true]] ++ otp
-      )
+      {:any,
+       endpoint(:send_verification_otp, "/email-otp/send-verification-otp", :send_otp,
+         rate_limit: @strict,
+         params: email ++ type
+       )},
+      {:any,
+       endpoint(:check_verification_otp, "/email-otp/check-verification-otp", :check_otp,
+         rate_limit: @strict,
+         params: email ++ type ++ otp
+       )},
+      {:sign_in,
+       endpoint(:sign_in_email_otp, "/sign-in/email-otp", :sign_in,
+         rate_limit: @strict,
+         params:
+           email ++ otp ++ [name: [type: :string], remember_me: [type: :boolean, default: true]]
+       )},
+      {:email_verification,
+       endpoint(:verify_email_otp, "/email-otp/verify-email", :verify_email,
+         session: :optional,
+         rate_limit: @strict,
+         params: email ++ otp
+       )},
+      {:forget_password,
+       endpoint(:forget_password_email_otp, "/forget-password/email-otp", :forget_password,
+         rate_limit: @strict,
+         params: email
+       )},
+      {:forget_password,
+       endpoint(:reset_password_email_otp, "/email-otp/reset-password", :reset_password,
+         rate_limit: @strict,
+         params: email ++ otp ++ [password: [type: :string, required: true]]
+       )},
+      {:change_email,
+       endpoint(
+         :request_email_change_otp,
+         "/email-otp/request-email-change",
+         :request_email_change,
+         session: :required,
+         rate_limit: @strict,
+         params: [new_email: [type: :string, required: true]]
+       )},
+      {:change_email,
+       endpoint(:change_email_otp, "/email-otp/change-email", :change_email,
+         session: :required,
+         rate_limit: @strict,
+         params: [new_email: [type: :string, required: true]] ++ otp
+       )}
     ]
+    |> Enum.filter(fn {type, _endpoint} -> type == :any or type in types end)
+    |> Enum.map(fn {_type, endpoint} -> endpoint end)
   end
 
   # Codes instead of links, when asked to.
@@ -138,7 +164,7 @@ defmodule Authmk.Plugins.EmailOTP do
     opts = Context.plugin_opts(ctx, __MODULE__)
     email = Email.normalize(params.email)
 
-    with {:ok, type} <- type(params.type),
+    with {:ok, type} <- type(params.type, opts),
          :ok <- valid_email(email),
          :ok <- maybe_deliver(ctx, email, type, Store.get_by(ctx, :user, email: email), opts) do
       {:ok, %{success: true}, ctx}
@@ -150,7 +176,7 @@ defmodule Authmk.Plugins.EmailOTP do
     opts = Context.plugin_opts(ctx, __MODULE__)
     email = Email.normalize(params.email)
 
-    with {:ok, type} <- type(params.type),
+    with {:ok, type} <- type(params.type, opts),
          :ok <- OTP.check(ctx, purpose(type), email, params.otp, attempts(opts)) do
       {:ok, %{success: true}, ctx}
     end
@@ -314,11 +340,12 @@ defmodule Authmk.Plugins.EmailOTP do
   # a later change makes older codes useless.
   defp change_key(user, new_email), do: "#{user.id}:#{user.email}:#{new_email}"
 
-  defp type(type) do
-    case Map.fetch(@types, type) do
-      {:ok, type} -> {:ok, type}
-      :error -> {:error, Error.custom(:invalid_otp_type, 400, "Unknown code type")}
-    end
+  defp type(type, opts) do
+    type = @types[type]
+
+    if type in opts[:types],
+      do: {:ok, type},
+      else: {:error, Error.custom(:invalid_otp_type, 400, "Unknown code type")}
   end
 
   defp valid_email(email) do

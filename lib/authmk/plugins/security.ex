@@ -30,7 +30,8 @@ defmodule Authmk.Plugins.Security do
       `ip_reputation`).
     * **Proof-of-work**: endpoints in `proof_of_work` need a solved
       challenge from `GET /security/challenge`, sent as the
-      `x-pow-challenge` and `x-pow-nonce` headers.
+      `x-pow-challenge` and `x-pow-nonce` headers, or (from a form a
+      script filled in) the `pow_challenge` and `pow_nonce` fields.
     * **Inactive accounts**: users get `last_sign_in_at`; list the dormant
       ones with `inactive_users/2` from a scheduled job.
 

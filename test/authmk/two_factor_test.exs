@@ -399,3 +399,41 @@ defmodule Authmk.TwoFactorSocialTest do
     assert json(conn)["error"]["code"] == "feature_disabled"
   end
 end
+
+defmodule Authmk.TwoFactorPeriodTest do
+  use Authmk.EmulationCase, async: true
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.TwoFactor, totp_period: &__MODULE__.totp_period/1}
+      ]
+
+    def totp_period(_ctx), do: 60
+  end
+
+  @moduletag auth: Auth
+
+  test "the period can come from a function", %{browser: browser} do
+    {browser, _user} = sign_up(browser)
+
+    {browser, conn} = post(browser, "/two-factor/enable", %{password: "correct horse"})
+    %{"totp_uri" => uri} = json(conn)
+    query = uri |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+    assert query["period"] == "60"
+    secret = Base.decode32!(query["secret"], padding: false)
+
+    {_browser, conn} =
+      post(browser, "/two-factor/verify-totp", %{
+        code: NimbleTOTP.verification_code(secret, period: 60)
+      })
+
+    assert json(conn)["user"]["two_factor_enabled"] == true
+  end
+end

@@ -4,6 +4,52 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
+## Next
+
+Options and functions for apps with several tenants, and for bringing users
+over from another system. Nothing changes for apps that don't use them,
+except that endpoint telemetry has a new `tenant` metadata key.
+
+- New `endpoint_base_url` option: `fn ctx -> url end`, where authmk's
+  endpoints live for a request (one path per tenant, say). Links in emails
+  (magic links, verification, password reset) use it.
+- `Authmk.Plugins.Captcha`: `provider`, `secret_key` and `site_key` also
+  take a function of the context (a `nil` secret means no captcha for that
+  request), and the token also comes from the provider's form field
+  (`cf-turnstile-response`, `g-recaptcha-response`, `h-captcha-response`,
+  ...) or `captcha_response`, so plain HTML forms work.
+- `Authmk.Plugins.Security`: proof of work also reads `pow_challenge` and
+  `pow_nonce` form fields.
+- `Authmk.Plugins.MagicLink`: `remember_me` (default `true`) when asking for
+  a link, kept for when it is opened.
+- `Authmk.Plugins.TwoFactor`: `two_factor_page` and `totp_period` also take
+  a function of the context.
+- `Authmk.Plugins.Passkey`: `origin`, `rp_id`, `rp_name` and
+  `user_verification` also take a function of the context. The rename and
+  delete endpoints also take the passkey as `id`, for HTML forms.
+- `Authmk.Plugins.EmailOTP`: new `types` option, the code types the plugin
+  handles; the endpoints of the others are left out.
+- `Authmk.Plugins.AuditLog`: new `tenants` option. Events keep the request's
+  tenant in a new `tenant` column (run `mix authmk.gen.migration`), and the
+  endpoints and `list_events/2` list one tenant's events.
+- `Authmk.Plugins.OAuthProvider`: users list the clients they agreed to
+  (`GET /oauth2/get-consents`) and take that back
+  (`POST /oauth2/revoke-consent`), which also ends the client's tokens for
+  them; from server code, `list_consents/3` and `revoke_consent/4`.
+  `create_client/3` takes `:client_secret` to keep a secret from another
+  system.
+- `Authmk.Plugins.JWT.import_key/3`: signs with a key from another system.
+- New `Authmk.Import`: creates users from server code, with a given id and
+  password hash (`user/2`), and gives them the authenticator app they
+  already use (`totp/3`).
+- New `legacy_password_hashers` option and `Authmk.Password.PBKDF2`:
+  imported PBKDF2 hashes are checked, then replaced with a
+  `password_hasher` hash at the next sign-in. `Authmk.Password` has a new
+  optional `handles?/1` callback, implemented by the Argon2 and Bcrypt
+  hashers.
+- Endpoint telemetry (`[:authmk, :endpoint, ...]`) and OpenTelemetry spans
+  carry the request's `tenant`.
+
 ## 1.2.3
 
 Server-rendered pages for what endpoints answer, and two-factor

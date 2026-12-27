@@ -10,7 +10,8 @@ if Code.ensure_loaded?(OpentelemetryTelemetry) do
     Spans:
 
       * `authmk <endpoint>` for every auth endpoint request, with
-        `authmk.auth`, `authmk.endpoint` and `authmk.result` attributes
+        `authmk.auth`, `authmk.endpoint`, `authmk.result` and, for
+        requests with a tenant, `authmk.tenant` attributes
       * `authmk.store <model> <operation>` for every database operation,
         nested under the request's span
 
@@ -76,11 +77,16 @@ if Code.ensure_loaded?(OpentelemetryTelemetry) do
     defp span_name(:endpoint, metadata), do: "authmk #{metadata.endpoint}"
     defp span_name(:store, metadata), do: "authmk.store #{metadata.model} #{metadata.operation}"
 
-    defp attributes(:endpoint, metadata),
-      do: %{
+    defp attributes(:endpoint, metadata) do
+      attributes = %{
         "authmk.auth": inspect(metadata.auth),
         "authmk.endpoint": Atom.to_string(metadata.endpoint)
       }
+
+      if tenant = metadata[:tenant],
+        do: Map.put(attributes, :"authmk.tenant", tenant),
+        else: attributes
+    end
 
     defp attributes(:store, metadata) do
       %{

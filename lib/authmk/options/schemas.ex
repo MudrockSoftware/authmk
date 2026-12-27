@@ -63,6 +63,11 @@ defmodule Authmk.Options.Schemas do
                       doc:
                         "`fn conn -> tenant_id | nil end`: the tenant a request is for, such as an organization picked by the path or host. It is on the context as `tenant`, for plugins that keep data per tenant (`Authmk.Plugins.OAuthProvider` and `Authmk.Plugins.JWT` with `tenants: true`). It must return a string or `nil`."
                     ],
+                    endpoint_base_url: [
+                      type: {:fun, 1},
+                      doc:
+                        "`fn ctx -> url end`: where authmk's endpoints are for this request, for the links it builds (email verification, password reset, magic links, OAuth and SSO callbacks), like `\"https://example.com/orgs/acme/auth\"`. For apps that serve authmk under each tenant's own path. Defaults to `base_url` followed by `base_path`."
+                    ],
                     app_name: [type: :string, default: "authmk"],
                     social_providers: [
                       type: :keyword_list,
@@ -167,6 +172,12 @@ defmodule Authmk.Options.Schemas do
                         "Run emails and other side work in a supervised task, inline, or as Oban jobs (`{:oban, name: Oban, queue: :default}`). See `Authmk.Background`."
                     ],
                     password_hasher: [type: :atom, default: Authmk.Password.Argon2],
+                    legacy_password_hashers: [
+                      type: {:list, :atom},
+                      default: [],
+                      doc:
+                        "Hashers for passwords imported from another system, like `[Authmk.Password.PBKDF2]`. Each needs `handles?/1`. A hash one of them handles is checked by it, and replaced with a `password_hasher` hash once the password is right."
+                    ],
                     find_many_limit: [type: :pos_integer, default: 100],
                     email_verification: [
                       type: :keyword_list,

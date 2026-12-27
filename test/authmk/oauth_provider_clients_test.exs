@@ -173,4 +173,33 @@ defmodule Authmk.OAuthProviderClientsTest do
     assert {:error, %{code: :invalid_redirect_uri}} =
              OAuthProvider.create_client(Auth, %{"redirect_uris" => ["ftp://x"]})
   end
+
+  test "server code imports clients with their secrets" do
+    machine = %{"grant_types" => ["client_credentials"], "scope" => "openid"}
+
+    assert {:ok, %{client_id: "billing-service", client_secret: "kept-from-before-1234"}} =
+             OAuthProvider.create_client(Auth, machine,
+               client_id: "billing-service",
+               client_secret: "kept-from-before-1234"
+             )
+
+    credentials = Base.encode64("billing-service:kept-from-before-1234")
+
+    server = %{
+      Browser.new(Auth)
+      | origin: nil,
+        headers: [{"authorization", "Basic " <> credentials}]
+    }
+
+    {_server, conn} = post(server, "/oauth2/token", %{grant_type: "client_credentials"})
+    assert json(conn)["access_token"]
+
+    assert {:error, %{code: :invalid_client_metadata}} =
+             OAuthProvider.create_client(Auth, machine, client_secret: "short")
+
+    public = Map.put(@app, "token_endpoint_auth_method", "none")
+
+    assert {:error, %{code: :invalid_client_metadata}} =
+             OAuthProvider.create_client(Auth, public, client_secret: "kept-from-before-1234")
+  end
 end

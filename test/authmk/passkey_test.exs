@@ -232,9 +232,94 @@ defmodule Authmk.PasskeyTest do
 
     test "unknown ids are not found", %{browser: browser} do
       {browser, _user} = sign_up(browser)
-      {_browser, conn} = post(browser, "/passkey/delete-passkey", %{id: "not-an-id"})
+      {browser, conn} = post(browser, "/passkey/delete-passkey", %{id: "not-an-id"})
+      assert json(conn)["error"]["code"] == "passkey_not_found"
+      {_browser, conn} = post(browser, "/passkey/delete-passkey", %{})
       assert json(conn)["error"]["code"] == "passkey_not_found"
     end
+
+    test "HTML forms name the passkey passkey_id", %{browser: browser} do
+      {browser, _user} = sign_up(browser)
+      {browser, conn, _options} = register(browser, FakeAuthenticator.new())
+      id = json(conn)["passkey"]["id"]
+
+      {browser, conn} =
+        post_form(browser, "/passkey/update-passkey", %{
+          "passkey_id" => id,
+          "name" => "Phone",
+          "authmk_redirect" => "/account"
+        })
+
+      assert conn.status == 303
+
+      {browser, conn} =
+        post_form(browser, "/passkey/delete-passkey", %{
+          "passkey_id" => id,
+          "authmk_redirect" => "/account"
+        })
+
+      assert conn.status == 303
+      {_browser, conn} = get(browser, "/passkey/list-user-passkeys")
+      assert json(conn) == []
+    end
+  end
+end
+
+defmodule Authmk.PasskeyTenantsTest do
+  # Each tenant on its own host, with its own name on authenticators.
+  use Authmk.EmulationCase, async: true
+
+  alias Authmk.Testing.FakeAuthenticator
+
+  defmodule Auth do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      background: :inline,
+      rate_limit: [enabled: false],
+      tenant: &__MODULE__.tenant/1,
+      plugins: [
+        Authmk.Plugins.EmailPassword,
+        {Authmk.Plugins.Passkey,
+         origin: &__MODULE__.origin/1,
+         rp_name: &__MODULE__.rp_name/1,
+         user_verification: &__MODULE__.user_verification/1}
+      ]
+
+    def tenant(conn), do: conn |> Plug.Conn.get_req_header("x-tenant") |> List.first()
+
+    def origin(%{tenant: "acme"}), do: "https://id.acme.test"
+    def origin(_ctx), do: nil
+
+    def rp_name(%{tenant: "acme"}), do: "Acme"
+    def rp_name(_ctx), do: nil
+
+    def user_verification(%{tenant: "acme"}), do: "required"
+    def user_verification(_ctx), do: nil
+  end
+
+  @moduletag auth: Auth
+
+  test "options and checks follow the tenant", %{browser: browser} do
+    {browser, _user} = sign_up(browser)
+    acme = %{browser | headers: [{"x-tenant", "acme"}]}
+
+    {acme, conn} = post(acme, "/passkey/generate-register-options")
+    options = json(conn)
+    assert options["rp"] == %{"id" => "id.acme.test", "name" => "Acme"}
+    assert options["authenticatorSelection"]["userVerification"] == "required"
+
+    # Answered on Acme's host, it registers there.
+    key = FakeAuthenticator.new(origin: "https://id.acme.test")
+    response = FakeAuthenticator.register(key, options)
+    {_acme, conn} = post(acme, "/passkey/verify-registration", %{response: response})
+    assert json(conn)["passkey"]
+
+    # Without a tenant, the defaults: the base URL's host and app_name.
+    {_browser, conn} = post(browser, "/passkey/generate-register-options")
+    assert json(conn)["rp"] == %{"id" => "localhost", "name" => "authmk"}
+    assert json(conn)["authenticatorSelection"]["userVerification"] == "preferred"
   end
 end
 
