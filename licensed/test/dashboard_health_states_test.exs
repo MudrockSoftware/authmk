@@ -103,7 +103,8 @@ defmodule Authmk.DashboardHealthStatesTest do
       email_verification: [send_on_sign_up: true],
       social_providers: [
         apple: [client_id: "apple-id", client_secret: Fixtures.expires_in(90 * 86_400)],
-        gitlab: [client_id: "gitlab-id", client_secret: Fixtures.expires_in(5 * 3600 + 60)]
+        # Counted from when this file loads: 59 minutes spare for a slow suite.
+        gitlab: [client_id: "gitlab-id", client_secret: Fixtures.expires_in(5 * 3600 + 59 * 60)]
       ],
       plugins: [
         Authmk.Plugins.EmailPassword,
