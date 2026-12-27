@@ -1,8 +1,8 @@
 # Writing a plugin
 
 A plugin is a module that implements `Authmk.Plugin`. Every callback is
-optional, so a plugin can be as small as one hook. This guide builds a plugin
-that lets users record which theme they prefer.
+optional, so a plugin can be one hook. This guide builds a plugin that
+records each user's preferred theme.
 
 ## 1. The module
 
@@ -28,7 +28,7 @@ on mistakes, so a bad config fails at boot.
 
 ## 2. Schema
 
-`schema/1` returns models and fields, in the same format as `use Authmk`'s
+`schema/1` returns models and fields. Same format as `use Authmk`'s
 `schema:` option (see `Authmk.Schema.Field` for every field option):
 
 ```elixir
@@ -83,7 +83,7 @@ Handlers receive an `Authmk.Context`: `ctx.params` (validated, atom keys),
 `{:ok, body, ctx}`, `{:redirect, url, ctx}`, `{:html, status, html, ctx}` or
 `{:error, %Authmk.Error{}}`.
 
-Building blocks you can use from handlers:
+Building blocks for handlers:
 
 | Module | For |
 |---|---|
@@ -98,7 +98,7 @@ Building blocks you can use from handlers:
 
 ## 4. Hooks and middleware
 
-Hooks run for every request, so match what you need and pass everything else
+Hooks run for every request. Match what you need, pass everything else
 through:
 
 ```elixir
@@ -124,24 +124,24 @@ def before_endpoint(_endpoint, ctx), do: {:cont, ctx}
 | `check_user/2` | Before a user gets new credentials without signing in, such as OAuth tokens from a refresh token; can refuse, for example a banned user |
 | `branding/1` | When authmk renders its error page or an `Authmk.Emails` email; returns the app's name, logo and colour (see `Authmk.Branding`) |
 
-`sign_in_challenge/3` is how `Authmk.Plugins.TwoFactor` works: it answers
-`{:challenge, body, ctx}` for users with 2FA on, and its own endpoint
-creates the session (with `Authmk.Sessions.create/3`) once the code is right.
-Your own sign-in endpoints should call `Authmk.Sessions.sign_in/3`, so
+`Authmk.Plugins.TwoFactor` works through `sign_in_challenge/3`. It answers
+`{:challenge, body, ctx}` for users with 2FA on. Its own endpoint creates
+the session (with `Authmk.Sessions.create/3`) once the code is right.
+Call `Authmk.Sessions.sign_in/3` from your own sign-in endpoints, so
 plugins like that one apply to them too.
 
-A challenge can end the sign-in on a later request, so `ctx.private` from
-the first one is gone by then. Keep what you need about the sign-in with
-`Authmk.Context.put_sign_in_data/3` (JSON values, nothing secret) in a
-`sign_in_challenge/3` hook that runs before the challenge (plugins run in
-the order they're listed, the auth module last), and read it with
+A challenge can end the sign-in on a later request. By then `ctx.private`
+from the first request is gone. Keep what you need about the sign-in with
+`Authmk.Context.put_sign_in_data/3` (JSON values, nothing secret). Call it
+in a `sign_in_challenge/3` hook that runs before the challenge. Plugins run
+in the order they're listed, the auth module last. Read it with
 `Authmk.Context.sign_in_data/1` where the session is made.
 
-For a check that several of your own endpoints share, give those endpoints a
+For a check shared by several of your own endpoints, give them a
 `middleware: [{module, function}]` list instead of a hook.
 
 ## 5. Tests
 
-Test plugins the way authmk tests itself: define an auth module that enables
-the plugin, give each test a new database, and send real requests. See
-`test/support/emulation_case.ex` in the authmk repository for a template.
+Test plugins the way authmk tests itself. Define an auth module that enables
+the plugin, give each test a new database, and send real requests. Template:
+`test/support/emulation_case.ex` in the authmk repository.

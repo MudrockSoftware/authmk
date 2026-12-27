@@ -173,12 +173,16 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   defp reference_allowed?(_ctx, _client), do: true
 
   defp needs_consent?(%Context{user: user} = ctx, request) do
-    cond do
-      "consent" in request.prompt -> true
-      Clients.trusted?(ctx, request.client) -> false
-      true -> not consented?(ctx, request.client, user, request.scopes)
-    end
+    "consent" in request.prompt or not granted?(ctx, request.client, user, request.scopes)
   end
+
+  @doc """
+  Whether the client may hold these scopes for the user: it skips consent,
+  or the user's consent covers them. Checked again when a code is exchanged,
+  since the user can revoke the consent in between.
+  """
+  def granted?(ctx, client, user, scopes),
+    do: Clients.trusted?(ctx, client) or consented?(ctx, client, user, scopes)
 
   defp consented?(ctx, client, user, scopes) do
     case Store.get_by(ctx, :oauth_consent, oauth_client_id: client.id, user_id: user.id) do

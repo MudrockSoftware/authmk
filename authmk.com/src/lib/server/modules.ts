@@ -14,7 +14,10 @@ const moduledoc = /@moduledoc\s+(false|(?:~S)?"""\s*\n\s*([^\n]*)|"([^"\n]*)")/;
 function modulesIn(source: string): PublicModule[] {
   const starts = [...source.matchAll(definition)];
   return starts.flatMap((match, position) => {
-    const body = source.slice(match.index, starts[position + 1]?.index ?? source.length);
+    const body = source.slice(
+      match.index,
+      starts[position + 1]?.index ?? source.length,
+    );
     const doc = moduledoc.exec(body);
     if (doc?.[1] === "false") return [];
     return [{ name: match[1], summary: (doc?.[2] ?? doc?.[3] ?? "").trim() }];
@@ -22,9 +25,10 @@ function modulesIn(source: string): PublicModule[] {
 }
 
 function read(): PublicModule[] {
-  const files = [...listRepositoryFiles("lib"), ...listRepositoryFiles("licensed/lib")].filter((file) =>
-    file.endsWith(".ex"),
-  );
+  const files = [
+    ...listRepositoryFiles("lib"),
+    ...listRepositoryFiles("licensed/lib"),
+  ].filter((file) => file.endsWith(".ex"));
   return files
     .flatMap((file) => modulesIn(readRepositoryFile(file)))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -44,7 +48,10 @@ export function moduleUrl(name: string): string {
  * Null when it isn't a public module of authmk.
  */
 export function referenceUrl(reference: string): string | null {
-  const match = /^(?:([ct]):)?(Authmk(?:\.[A-Z]\w*)*)(?:\.([a-z_]\w*[?!]?)\/(\d+))?$/.exec(reference);
+  const match =
+    /^(?:([ct]):)?(Authmk(?:\.[A-Z]\w*)*)(?:\.([a-z_]\w*[?!]?)\/(\d+))?$/.exec(
+      reference,
+    );
   if (!match) return null;
   const [, kind, module, fun, arity] = match;
   if (!names.has(module)) return null;

@@ -1,9 +1,8 @@
 # Performance
 
-authmk's defaults favour correctness: every request reads its session from
+authmk's defaults favour correctness. Every request reads its session from
 the database, so a sign-out or a revoked session takes effect at once. Most
-apps never need more. When they do, these are the levers, and what each
-gives up.
+apps never need more. For those that do: the levers, and what each gives up.
 
 ## Measure first
 
@@ -18,13 +17,13 @@ anything.
 session: [cookie_cache: [enabled: true, max_age: 300]]
 ```
 
-The session and user are copied into a signed (or `strategy: :encrypted`)
-cookie, and `Authmk.Plug.FetchSession` and `GET /get-session` read it
-instead of the database for `max_age` seconds. The cost: for up to
-`max_age`, a revoked session still reads as signed in on those paths
-(endpoints that change things always check the database). Keep `max_age`
-short, and don't use the cache where an immediate sign-out matters, like an
-admin area. Changing `version` invalidates every cached cookie at once.
+authmk copies the session and user into a signed (or `strategy: :encrypted`)
+cookie. `Authmk.Plug.FetchSession` and `GET /get-session` read it instead
+of the database for `max_age` seconds. The cost: for up to `max_age`, a
+revoked session still reads as signed in on those paths. Endpoints that
+change things always check the database. Keep `max_age` short. Don't use
+the cache where an immediate sign-out matters, like an admin area. Changing
+`version` invalidates every cached cookie at once.
 
 ## Secondary storage
 
@@ -34,9 +33,9 @@ secondary_storage: {Authmk.Storage.Redis, conn: :redix}
 
 Sessions, verification tokens and rate-limit counters move to Redis (or
 `Authmk.Storage.ETS` on a single node). Session reads become key lookups.
-With `session: [store_in_database: true]`, sessions are written to both,
-so you keep a database record to list and audit them. Revocation stays
-immediate: it deletes the stored session.
+With `session: [store_in_database: true]`, sessions go to both, so you
+keep a database record to list and audit them. Revocation stays immediate:
+it deletes the stored session.
 
 ## Rate limiting
 
@@ -46,9 +45,9 @@ with `Authmk.Plugins.DatabaseRateLimit`, which costs a write per request.
 
 ## Sessions
 
-`session: [update_age: 86_400]` decides how often a session's expiry is
-pushed forward: a write at most once a day per session. With
-`defer_refresh: true`, `GET /get-session` never writes; clients refresh with
+`session: [update_age: 86_400]` sets how often a session's expiry moves
+forward: a write at most once a day per session. With
+`defer_refresh: true`, `GET /get-session` never writes. Clients refresh with
 `POST /get-session`.
 
 ## Indexes
@@ -61,17 +60,17 @@ added) need your own indexes, in your own migrations.
 
 ## Password hashing
 
-Argon2id is slow on purpose: a sign-in costs tens of milliseconds of CPU,
+Argon2id is slow on purpose. A sign-in costs tens of milliseconds of CPU,
 and 64 MB of memory while it runs. Don't lower its cost in production to
-speed sign-ins up or to save memory; scale the nodes instead. The fast
+speed sign-ins up or to save memory. Scale the nodes instead. The fast
 settings in test configs are for tests only.
 
-At most one hash runs per core, so the memory in use for hashing is 64 MB
-times the cores the VM sees. For a machine with little memory, see
+At most one hash runs per core, so memory in use for hashing is 64 MB times
+the cores the VM sees. For a machine with little memory, see
 [Small machines](deployment.md#small-machines).
 
 ## Background work
 
 `background: :task` (the default) sends emails and runs other side work
-after the response, in a supervised task, so sign-up doesn't wait for your
+after the response, in a supervised task. Sign-up doesn't wait for your
 mail provider.

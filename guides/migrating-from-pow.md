@@ -1,7 +1,7 @@
 # Migrating from Pow
 
-The path is the one in [Migrating from phx.gen.auth](migrating-from-phx-gen-auth.md),
-with Pow's names and Pow's password hashes. User IDs stay the same; users
+Same path as [Migrating from phx.gen.auth](migrating-from-phx-gen-auth.md),
+with Pow's names and Pow's password hashes. User IDs stay the same. Users
 sign in once more, since Pow's sessions live in its cache, not the
 database.
 
@@ -19,7 +19,7 @@ use Authmk,
 ## Passwords
 
 Pow hashes with PBKDF2 (`$pbkdf2-sha512$...`). authmk hashes new passwords
-with Argon2id; a hasher of your own verifies both, so existing passwords
+with Argon2id. A hasher of your own verifies both, so existing passwords
 keep working:
 
 ```elixir

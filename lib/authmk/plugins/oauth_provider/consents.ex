@@ -43,12 +43,19 @@ defmodule Authmk.Plugins.OAuthProvider.Consents do
     with %{} = client <- Clients.get(ctx, client_id),
          %{} = consent <-
            Store.get_by(ctx, :oauth_consent, oauth_client_id: client.id, user_id: user_id),
-         {:ok, _consent} <- Store.delete(ctx, :oauth_consent, consent) do
-      Tokens.delete_for_user_client(ctx, user_id, client.id)
+         {:ok, _consent} <- Store.transaction(ctx, fn -> delete(ctx, consent) end) do
+      :ok
     else
       nil -> {:error, Error.custom(:consent_not_found, 404, "No such consent")}
       {:error, error} -> {:error, error}
     end
+  end
+
+  # Together: a consent gone with its tokens left would keep the client in.
+  defp delete(ctx, consent) do
+    with {:ok, consent} <- Store.delete(ctx, :oauth_consent, consent),
+         :ok <- Tokens.delete_for_user_client(ctx, consent.user_id, consent.oauth_client_id),
+         do: {:ok, consent}
   end
 
   defp clients(_ctx, []), do: %{}

@@ -1,7 +1,7 @@
 # Email, password and sessions
 
-`Authmk.Plugins.EmailPassword` lets users sign up and sign in with an email
-and a password. Every sign-in method ends in a session: a random token in an
+`Authmk.Plugins.EmailPassword` lets users sign up and sign in with email and
+password. Every sign-in method ends in a session: a random token in an
 `HttpOnly` cookie, stored hashed on the server.
 
 ## Setup
@@ -23,15 +23,15 @@ defmodule MyApp.Auth do
 end
 ```
 
-authmk calls these with the `user`, the `url` to send and the raw `token`,
-in the background (see `background:`). Without them, it logs a warning.
+authmk calls these with `user`, the `url` to send and the raw `token`, in
+the background (see `background:`). Without them, it logs a warning.
 
-The plugin takes `require_email_verification` (default `false`),
+Plugin options: `require_email_verification` (default `false`),
 `auto_sign_in` after sign-up (`true`), `disable_sign_up` (`false`),
 `min_password_length` and `max_password_length` (8 and 128),
 `reset_password_token_expires_in` (3600 seconds),
-`revoke_sessions_on_password_reset` (`true`) and `reset_password_page`
-(see Password reset).
+`revoke_sessions_on_password_reset` (`true`) and `reset_password_page` (see
+Password reset).
 
 ## Signing up and signing in
 
@@ -42,8 +42,8 @@ POST /auth/sign-up/email
 200 {"user": {"id": "...", "email": "ada@example.com", "name": "Ada", "email_verified": false, ...}}
 ```
 
-Emails are trimmed and lowercased. `name` is required by the user model.
-Other user fields with `input: true` are accepted; the rest, like
+Emails are trimmed and lowercased. The user model requires `name`. Other
+user fields with `input: true` are accepted; the rest, like
 `email_verified`, are ignored. With `auto_sign_in`, the response also sets
 the session cookie. With `require_email_verification`, it answers
 `{"status": true}` and signs no one in.
@@ -55,10 +55,10 @@ POST /auth/sign-in/email
 200 {"user": {...}, "redirect": null}
 ```
 
-Both take `callback_url` (a relative path or a trusted origin; sign-in
-echoes it as `redirect`) and `remember_me` (default `true`). Without
-remember me, the cookie lasts until the browser closes. When a plugin needs
-another step, like a second factor, the answer is that plugin's challenge.
+Both take `callback_url` (relative path or trusted origin; sign-in echoes it
+as `redirect`) and `remember_me` (default `true`). Without remember me, the
+cookie lasts until the browser closes. When a plugin needs another step,
+like a second factor, the answer is that plugin's challenge.
 
 Failures don't reveal which emails are registered. A wrong password and an
 unknown email both answer `401 invalid_credentials`, in the same time. With
@@ -68,7 +68,8 @@ answers `422 user_already_exists`.
 
 Errors are `{"error": {"code": ..., "message": ..., "details": {...}}}`,
 with missing fields in `details.fields`. Each client gets 3 requests per 10
-seconds; change it with `rate_limit: [rules: %{"/sign-in/email" => [max: 5]}]`.
+seconds. Change it with
+`rate_limit: [rules: %{"/sign-in/email" => [max: 5]}]`.
 
 ## Passwords
 
@@ -87,13 +88,14 @@ config :argon2_elixir, t_cost: 1, m_cost: 8
 For a database that already holds Bcrypt hashes, like one made by
 `phx.gen.auth`, add `{:bcrypt_elixir, "~> 3.2"}` to your deps and set
 `password_hasher: Authmk.Password.Bcrypt`. Bcrypt only uses a password's
-first 72 bytes, so new passwords longer than that fail with
-`password_too_long` instead of being cut short; passwords set before keep
-working. Any module that implements `Authmk.Password` (`hash/1`,
-`verify/2`, `no_user_verify/0`, and optionally `max_bytes/0`) works too.
+first 72 bytes. So new passwords longer than that fail with
+`password_too_long` instead of being cut short. Passwords set before keep
+working. Any module that implements `Authmk.Password` (`hash/1`, `verify/2`,
+`no_user_verify/0`, and optionally `max_bytes/0`) works too.
 
-`Authmk.Plugins.EmailPassword.set_password(MyApp.Auth, user, password)` gives
-one to a user who signed up another way, or fails with `password_already_set`.
+`Authmk.Plugins.EmailPassword.set_password(MyApp.Auth, user, password)`
+gives a password to a user who signed up another way, or fails with
+`password_already_set`.
 
 ### Importing users
 
@@ -114,23 +116,23 @@ an authenticator app they already use:
 ```
 
 Hashes from systems that used PBKDF2 need
-`legacy_password_hashers: [Authmk.Password.PBKDF2]`: they are checked with
-it, and replaced with an Argon2id hash (your `password_hasher`) at the
+`legacy_password_hashers: [Authmk.Password.PBKDF2]`. authmk checks them with
+it, and replaces them with an Argon2id hash (your `password_hasher`) at the
 user's next sign-in. Hashers listed there implement `handles?/1`, which
 picks the hashes they check. Backup codes can't come over (other systems
 keep them hashed): hand out the new ones `totp/3` returns.
 
 ## Email verification
 
-A link is sent on sign-up with `require_email_verification`, or with
+authmk sends a link on sign-up with `require_email_verification`, or with
 `email_verification: [send_on_sign_up: true]`. Under `email_verification:`,
-`send_on_sign_in: true` sends a new one when an unverified user tries to
-sign in (they get `403 email_not_verified`),
-`auto_sign_in_after_verification: true` signs them in when they open it,
-and `expires_in` sets its lifetime (3600 seconds).
+`send_on_sign_in: true` sends a new link when an unverified user tries to
+sign in (they get `403 email_not_verified`).
+`auto_sign_in_after_verification: true` signs them in when they open it.
+`expires_in` sets its lifetime (3600 seconds).
 
-The link points to `GET /auth/verify-email?token=...&callback_url=...`.
-It marks the email verified and redirects to `callback_url`, or answers
+Link points to `GET /auth/verify-email?token=...&callback_url=...`. It marks
+the email verified and redirects to `callback_url`, or answers
 `{"status": true, "user": {...}}` without one. A bad or expired token
 redirects to `callback_url?error=invalid_token`. Each link works once.
 
@@ -152,9 +154,9 @@ The answer is always the same, and unknown emails get no email. A known user
 gets a link to `GET /auth/reset-password/<token>`, which redirects to
 `/reset-password?token=...` (or `?error=invalid_token`). Without
 `redirect_to`, the link goes to the plugin's `reset_password_page`
-(`reset_password_page: "/reset-password"`); without either, it ends on
-authmk's error page, and requesting it logs a warning. Your page then
-sends the new password:
+(`reset_password_page: "/reset-password"`). Without either, it ends on
+authmk's error page, and requesting it logs a warning. Your page then sends
+the new password:
 
 ```http
 POST /auth/reset-password
@@ -185,13 +187,13 @@ reveal who has an account; then nothing changes and nothing is sent. A link
 only works while the user still has the address it was sent from: changing
 the email again makes older links useless.
 
-The email doesn't change yet: `send_change_email_verification/2` mails a
-link to the new address, and opening it moves the user there, verified.
-For a verified email with `confirm_current_email: true`,
-`send_change_email_confirmation/2` first mails the current address; its
-link (`GET /auth/change-email/confirm`) then sends the one for the new
-address. An unverified email waits for the link too, so no account holds
-an address nobody proved.
+The email doesn't change yet. `send_change_email_verification/2` mails a
+link to the new address. Opening it moves the user there, verified. For a
+verified email with `confirm_current_email: true`,
+`send_change_email_confirmation/2` first mails the current address. Its link
+(`GET /auth/change-email/confirm`) then sends the one for the new address.
+An unverified email waits for the link too, so no account holds an address
+nobody proved.
 
 ## Deleting the account
 
@@ -208,13 +210,13 @@ opened by the same signed-in user, within `expires_in` (one day).
 
 Set these under `session:`. A session lasts `expires_in` seconds (7 days)
 from its last refresh. A request refreshes it, and its cookie, once
-`update_age` (1 day) has passed; `disable_refresh: true` keeps the first
+`update_age` (1 day) has passed. `disable_refresh: true` keeps the first
 expiry. With `defer_refresh: true`, `GET /auth/get-session` stays read-only
 and adds `"needs_refresh": true`, and `POST /auth/get-session` refreshes.
 
-A session is fresh for `fresh_age` seconds (1 day) after sign-in;
-refreshing doesn't count. Sensitive actions, like deleting an account
-without a password, need a fresh one, or answer `403 session_not_fresh`.
+A session is fresh for `fresh_age` seconds (1 day) after sign-in. Refreshing
+doesn't count. Sensitive actions, like deleting an account without a
+password, need a fresh one, or answer `403 session_not_fresh`.
 `fresh_age: 0` turns the check off.
 
 | Method | Path | Does |
@@ -235,21 +237,21 @@ Authmk.Sessions.list(ctx, user.id)
 Authmk.Sessions.revoke_all(ctx, user.id)
 ```
 
-Sessions live in the database, or in secondary storage when you set one;
-see `Authmk.SessionStore`, stateless sessions included.
+Sessions live in the database, or in secondary storage when you set one. See
+`Authmk.SessionStore`, stateless sessions included.
 
 ## The cookie cache
 
 The cookie cache keeps a copy of the session and user in a second,
-short-lived cookie, so reading the session needs no database query:
+short-lived cookie. Reading the session then needs no database query:
 
 ```elixir
 session: [cookie_cache: [enabled: true, max_age: 300, strategy: :signed]]
 ```
 
-`:signed` can be read by the browser but not changed, `:encrypted` can't be
-read either, and `:jwt` and `:jwt_jwks` make it a JWT. Only
-`GET /auth/get-session` and `Authmk.Plug.FetchSession` read it; everything
+`:signed` can be read by the browser but not changed. `:encrypted` can't be
+read either. `:jwt` and `:jwt_jwks` make it a JWT. Only
+`GET /auth/get-session` and `Authmk.Plug.FetchSession` read it. Everything
 that changes data checks the store.
 
 The trade-off: a revoked session can still read its cached data for up to

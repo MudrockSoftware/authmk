@@ -1,7 +1,7 @@
 # Phoenix and LiveView
 
-authmk runs as a Plug: its endpoints are mounted in your router, and a few
-plugs, hooks and components connect them to your pages.
+authmk runs as a Plug. Mount its endpoints in your router. A few plugs,
+hooks and components connect them to your pages.
 
 ## Router
 
@@ -81,9 +81,9 @@ def delete(conn, _params), do: conn |> sign_out(MyApp.Auth) |> redirect(to: ~p"/
 authmk's sign-ins (it returns `{:challenge, conn, body}` when a second
 factor is due).
 
-A page that needs what an endpoint answers, which a form posting straight
-to authmk can't show, runs it with `Authmk.run/4`. Turning on two-factor
-authentication without JavaScript, for example:
+A form posting straight to authmk can't show what an endpoint answers. A
+page that needs the answer runs the endpoint with `Authmk.run/4`. For
+example, to turn on two-factor authentication without JavaScript:
 
 ```elixir
 # POST /account/two-factor, from a form on the account page
@@ -101,16 +101,16 @@ end
 It goes through everything a request to the endpoint would: the session
 from the request's cookies, hooks, the origin check, rate limits and
 telemetry. Endpoints that change something run only for a `POST`, `PUT`,
-`PATCH` or `DELETE` request; send the returned conn, which carries the
-cookies the endpoint set.
+`PATCH` or `DELETE` request. Send the returned conn: it carries the cookies
+the endpoint set.
 
 ## LiveView
 
 LiveViews in an `authmk_live_session` get `@current_user`,
 `@current_session` and `@current_principal`. LiveViews can't read cookies,
 so the page hands them the session token's hash (never the token) in
-LiveView's signed session data, and each mount, including every reconnect,
-reads the session from the store: a revoked session stops working on the
+LiveView's signed session data. Each mount, including every reconnect,
+reads the session from the store, so a revoked session stops working on the
 next mount. To end a revoked session's open LiveViews at once:
 
 ```elixir
@@ -133,7 +133,7 @@ def mount(params, _session, socket), do: {:ok, assign(socket, error: params["err
 ```
 
 After a post, the browser goes to `redirect_to`, or comes back to the form's
-page with `?error=<code>`; pass the code to the component as `error`.
+page with `?error=<code>`. Pass the code to the component as `error`.
 Targets must be relative paths or trusted origins, checked before anything
 runs.
 
@@ -143,7 +143,7 @@ The passkey button needs one script, in the root layout's `<head>`:
 <Authmk.Components.passkey_script />
 ```
 
-Every component takes `class`, and the forms `input_class` and
+Every component takes `class`. Forms also take `input_class` and
 `button_class` (daisyUI's names by default), so they fit your design.
 
 ## Tests

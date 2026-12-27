@@ -7,8 +7,8 @@ acting on their own.
 
 ## Roles and permissions
 
-Statements list your resources and the actions on them. Roles grant some
-of those actions:
+Statements list your resources and their actions. Roles grant some of those
+actions:
 
 ```elixir
 defmodule MyApp.Permissions do
@@ -28,9 +28,9 @@ MyApp.Permissions.has_permission?("member", %{project: [:delete, :create]}, :or)
 
 Every action asked for must be granted, by any of the roles. With `:or`,
 one is enough. Asking for nothing is `false`. Roles come as a list or a
-comma-separated string, which is how users and members store them. Roles
-that don't exist grant nothing, and a role that names an action no
-statement has fails at compile time. Checks make no database call.
+comma-separated string, the form users and members store. Roles that don't
+exist grant nothing. A role naming an action no statement has fails at
+compile time. Checks make no database call.
 
 ## Admins
 
@@ -44,7 +44,7 @@ AUTHMK_ADMIN_PASSWORD=... mix authmk.create_admin ada@example.com --name "Ada Lo
 ```
 
 The password comes from the environment, never the command line. Without
-it, the admin sets one with a password reset. An existing user keeps their
+it, the admin sets one by password reset. An existing user keeps their
 password and gets the admin role next to their own. Add `--auth MyApp.Auth`
 when the app has several auth modules. In a release, call
 `Authmk.Plugins.Admin.create_admin(MyApp.Auth, email: "ada@example.com")`.
@@ -53,8 +53,8 @@ when the app has several auth modules. In a release, call
 
 Each `/auth/admin/*` endpoint needs a signed-in user whose role grants the
 action, or who is in `admin_user_ids`. With the default
-`Authmk.Plugins.Admin.Permissions`, the `admin` role may do everything
-except impersonate other admins, and `user` may do nothing.
+`Authmk.Plugins.Admin.Permissions`, `admin` may do everything except
+impersonate other admins. `user` may do nothing.
 
 | Endpoint | Permission |
 | --- | --- |
@@ -72,27 +72,27 @@ It takes `search_value`, `search_field` (`email` or `name`),
 `offset`. `update-user` refuses `id`, `role` and the ban fields: those
 have their own endpoints.
 
-The admin dashboard (`Authmk.Dashboard`, which needs a licence key in production) does all of
-this from its Users page, through these same endpoints and checks. Its
-Organizations, Payments and Branding pages need three more statements,
+The admin dashboard (`Authmk.Dashboard`, needs a licence key in production)
+does all of this from its Users page, through the same endpoints and checks.
+Its Organizations, Payments and Branding pages need three more statements,
 which the default `admin` role has: `organization: create, update,
 delete`, `subscription: update` and `branding: update`.
 
 ### Banning and impersonating
 
-`POST /auth/admin/ban-user` takes a `user_id`, and optionally a
+`POST /auth/admin/ban-user` takes `user_id`, and optionally
 `ban_reason` and `ban_expires_in` (seconds). It answers with the `user`,
-now `banned`. A banned user is signed out everywhere, and no sign-in
-method gives them a session until the ban ends: they get the code `banned`
-with `banned_user_message`. Without `ban_expires_in` (or the
+now `banned`. A banned user is signed out everywhere. No sign-in method
+gives them a session until the ban ends: they get the code `banned` with
+`banned_user_message`. Without `ban_expires_in` (or the
 `default_ban_expires_in` option), a ban lasts until `unban-user`. Admins
 can't ban or remove themselves.
 
 `POST /auth/admin/impersonate-user` with a `user_id` signs the admin in as
 that user for `impersonation_session_duration` seconds (an hour). The
 response has the new `session`, with `impersonated_by_id`, and the `user`.
-`POST /auth/admin/stop-impersonating` brings back the admin's own
-session. Users with one of `admin_roles` can only be impersonated with
+`POST /auth/admin/stop-impersonating` restores the admin's own session.
+Users with one of `admin_roles` can only be impersonated with
 `user: impersonate_admins`.
 
 ### Your own roles
@@ -122,8 +122,8 @@ use Authmk,
   ...
 ```
 
-Whoever creates an organization joins it as `owner` (`creator_role`), and
-it becomes their active organization, unless they pass
+Whoever creates an organization joins it as `owner` (`creator_role`). It
+becomes their active organization, unless they pass
 `keep_current_active_organization: true`:
 
 ```http
@@ -138,7 +138,7 @@ session's active one (`active_organization_id`). Switch with
 `POST /auth/organization/set-active` and an `organization_id` or
 `organization_slug`. `{"organization_id": null}` leaves none active.
 
-The other endpoints, under `/auth/organization/`: `update`, `delete`,
+Other endpoints, under `/auth/organization/`: `update`, `delete`,
 `list`, `check-slug`, `get-full-organization` (with members, pending
 invitations and teams), `list-members`, `remove-member` (by
 `member_id_or_email`), `update-member-role`, `get-active-member`,
@@ -161,7 +161,7 @@ organization:, inviter:}` and the context. Link the email to your page
 that accepts invitations by id. Only the user with that email may see,
 accept or reject it. `POST /auth/organization/accept-invitation` with the
 `invitation_id` answers with the `invitation` (now `accepted`) and the new
-`member`, and makes the organization active. Invitations expire after
+`member`. It also makes the organization active. Invitations expire after
 `invitation_expires_in` seconds (two days). Inviting a pending email again
 fails with `already_invited`, unless the request has `resend: true` or you
 set `cancel_pending_invitations_on_re_invite: true`. With
@@ -172,10 +172,11 @@ accept or reject. Invitees find theirs with
 ### Organization roles
 
 The default roles, from `Authmk.Plugins.Organization.Permissions`: `owner`
-may do everything; `admin` everything but delete the organization
-(including its API keys and service accounts); `member` may only read the
-organization's roles. Only owners may give, change or take the owner role,
-and an organization always keeps one (`cannot_remove_last_owner`).
+may do everything. `admin` may do everything except delete the
+organization. That includes managing its API keys and service accounts.
+`member` may only read the organization's roles. Only owners may give,
+change or take the owner role. An organization always keeps one owner
+(`cannot_remove_last_owner`).
 
 For your own resources, include the organization statements:
 
@@ -209,8 +210,8 @@ deleted (`role_in_use`).
 
 ### Hooks and server code
 
-Pass a module as `hooks` to change or stop events, or hear about them. The
-events are listed in `Authmk.Plugins.Organization.Hooks`:
+Pass a module as `hooks` to change or stop events, or hear about them.
+`Authmk.Plugins.Organization.Hooks` lists the events:
 
 ```elixir
 defmodule MyApp.OrganizationHooks do
@@ -295,8 +296,8 @@ end
 ```
 
 `verify/3` checks that the key exists, is enabled, hasn't expired and has
-every permission asked for (a key's permissions are its own map, not a
-role), then counts one use, atomically. It fails with
+every permission asked for. A key's permissions are its own map, not a
+role. Then it counts one use, atomically. It fails with
 `invalid_api_key`, `api_key_disabled`, `api_key_expired`,
 `insufficient_api_key_permissions`, `api_key_usage_exceeded` or
 `api_key_rate_limited`. `update/3`, `list_for/3`, `delete/2` and
@@ -366,8 +367,8 @@ end
 
 This knows only the roles in your module, not those organizations
 define. Clients ask `POST /auth/organization/has-permission` with
-`{"permissions": {"project": ["create"]}}`, which knows both and answers
-`{"success": true}` or `{"success": false}` for the signed-in member.
+`{"permissions": {"project": ["create"]}}`. That endpoint knows both, and
+answers `{"success": true}` or `{"success": false}` for the signed-in member.
 
 For a service account, ask
 `Authmk.Plugins.ServiceAccount.has_permission?(MyApp.Auth, conn.assigns.current_principal, %{project: [:create]})`.
@@ -402,9 +403,9 @@ with :ok <- Authmk.Plugins.Gate.authorize(MyApp.Auth, user, {:invoice, :update},
 end
 ```
 
-Only the Admin plugin is needed: the app's roles are the user's `role`, so
-every app role in `app_roles` must be a role of the Admin plugin's
-`access_control` too (authmk refuses to start otherwise). Organizations and
+Only the Admin plugin is needed: the app's roles are the user's `role`.
+So every app role in `app_roles` must also be a role of the Admin plugin's
+`access_control` (authmk refuses to start otherwise). Organizations and
 teams count when the Organization plugin has them.
 
 ### Who may do what
@@ -418,9 +419,9 @@ teams count when the Organization plugin has them.
    (`organization_admin_roles`) may do everything but `app_only`
    abilities. Other members get what their member role grants, and what
    each of their teams there grants. A team's access comes from its role,
-   and its members inherit it; a member's role in the team only narrows
-   it: in a `finance` team, an `employee` may view invoices, a `manager`
-   may also update them, and nobody may do what the team itself can't.
+   and its members inherit it. A member's role in the team only narrows
+   it. In a `finance` team, an `employee` may view invoices and a `manager`
+   may also update them. Nobody may do what the team itself can't.
    Members without a role in the team get all it has, which is why
    `default_team_member_role` exists.
 5. Everything else is denied.
@@ -451,8 +452,8 @@ and `POST /auth/gate/set-team-member-role`.
 
 The roles in code are every organization's defaults. An organization may
 override one, or add its own, at the `organization`, `team` and
-`team_member` levels, within the abilities you declared and never an
-`app_only` one:
+`team_member` levels. Either stays within the abilities you declared, and
+never grants an `app_only` one:
 
 ```elixir
 # In Acme, employees may only read reports.
@@ -467,8 +468,8 @@ Authmk.Plugins.Gate.delete_role(MyApp.Auth, acme.id, :team_member, "employee")
 
 App admins and the organization's admins call the same through
 `GET /auth/gate/list-roles`, `POST /auth/gate/set-role` and
-`POST /auth/gate/delete-role`: enough to build an administration page for
-organization admins in your app. Every change is in the audit log
+`POST /auth/gate/delete-role`. That is enough to build an administration
+page for organization admins in your app. Every change is in the audit log
 (`access_role.*`, `team.updated`, `team_member.updated`) with
 `Authmk.Plugins.AuditLog`.
 

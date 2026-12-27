@@ -16,17 +16,17 @@ Endpoints send it as JSON with the same status:
 
 - **Match on `code`.** Codes are stable: a code isn't renamed or removed
   before the next major version (see [Stability](stability.md)). Messages
-  are English text for people and may be reworded in any release.
+  are English text for people. Any release may reword them.
 - **Show your own text if you like.** authmk is English only. Map codes to
   your own messages, in any language.
 - **`details`** holds extra data. `validation_failed` puts field errors in
   `details.fields`, for example `%{fields: %{email: ["can't be blank"]}}`.
-- **Some codes are shared on purpose.** To avoid revealing whether an
-  account exists, a wrong email and a wrong password both give
-  `invalid_credentials`, and requests for links and codes succeed whether or
+- **Some codes are shared on purpose.** This hides whether an account
+  exists. A wrong email and a wrong password both give
+  `invalid_credentials`. Requests for links and codes succeed whether or
   not the address is known.
-- **Statuses** follow HTTP: 4xx means the request can't succeed as sent; 5xx
-  means authmk or a provider failed, and a retry may work.
+- **Statuses** follow HTTP. 4xx: the request can't succeed as sent. 5xx:
+  authmk or a provider failed, and a retry may work.
 
 Your own plugins can add codes with `Authmk.Error.custom/4`.
 
@@ -38,8 +38,8 @@ Two plugins answer in the format their standard requires instead:
   answer their token, authorization, registration and introspection
   endpoints with OAuth errors, `{"error": "invalid_grant", "error_description": "..."}`
   (RFC 6749, RFC 7591, RFC 8628 and RFC 9449). The redirect-based ones go
-  back to the client as `?error=access_denied`. The codes are the RFCs'
-  own: `invalid_request`, `invalid_client`, `invalid_grant`,
+  back to the client as `?error=access_denied`. Codes are the RFCs' own:
+  `invalid_request`, `invalid_client`, `invalid_grant`,
   `unauthorized_client`, `unsupported_grant_type`,
   `unsupported_response_type`, `invalid_scope`, `invalid_target`,
   `invalid_redirect_uri`, `invalid_client_metadata`, `invalid_dpop_proof`,
@@ -53,7 +53,7 @@ every code in authmk's source.
 
 ## Core
 
-These come from `Authmk.Error.new/2`; `Authmk.Error.codes/0` lists them at runtime.
+From `Authmk.Error.new/2`. `Authmk.Error.codes/0` lists them at runtime.
 
 | Code | Status | Message |
 |---|---|---|

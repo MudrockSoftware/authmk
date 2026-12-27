@@ -1,11 +1,11 @@
 # Enterprise SSO and SCIM
 
 Business customers want their people to sign in with the company's
-identity provider (Okta, Entra ID, Google Workspace...), and want accounts
-created and removed from their directory. `Authmk.Plugins.SSO` does the
-first, with OpenID Connect or SAML 2.0. `Authmk.Plugins.SCIM` does the
-second, with SCIM 2.0. Each organization usually gets its own provider and
-its own SCIM connection.
+identity provider (Okta, Entra ID, Google Workspace...). They also want
+accounts created and removed from their directory. `Authmk.Plugins.SSO`
+does the first, with OpenID Connect or SAML 2.0. `Authmk.Plugins.SCIM` does
+the second, with SCIM 2.0. Each organization usually gets its own provider
+and its own SCIM connection.
 
 ## Setup
 
@@ -32,7 +32,7 @@ SSO or SCIM create join the organization.
 
 ## SSO providers
 
-A signed-in user registers a provider. An OpenID Connect one:
+Signed-in user registers a provider. An OpenID Connect one:
 
 ```http
 POST /auth/sso/register
@@ -44,23 +44,24 @@ POST /auth/sso/register
 ```
 
 `provider_id` is lowercase letters, digits and dashes. The issuer must be
-an HTTPS URL on a public host that answers OpenID Connect discovery;
+an HTTPS URL on a public host that answers OpenID Connect discovery.
 authmk fetches it when you register, and refuses private network
 addresses. Every later request to a registered provider (discovery again,
 the token, user info and JWKS endpoints its document lists) is held to the
 same rule: HTTPS, to public addresses, checked when connecting so DNS
 rebinding can't get around it. Providers from `default_providers` are
-yours, and may be internal. The client secret is stored encrypted and never shown again.
-`oidc_config` may also take `scopes` (default `openid email profile`).
+yours, and may be internal. The client secret is stored encrypted and
+never shown again. `oidc_config` may also take `scopes` (default
+`openid email profile`).
 
-The customer registers `<base URL>/auth/sso/callback/<provider_id>` as the
+Customer registers `<base URL>/auth/sso/callback/<provider_id>` as the
 redirect URI at their identity provider. With `shared_redirect_uri: true`,
 every provider uses `/auth/sso/callback`.
 
 A provider without `organization_id` belongs to the user who registered it.
 One with an `organization_id` needs `can_manage` for `:register`, `:read`
 and `:delete`. `GET /auth/sso/providers` lists them (pass
-`organization_id` for an organization's), and `POST /auth/sso/delete-provider`
+`organization_id` for an organization's). `POST /auth/sso/delete-provider`
 removes one.
 
 Providers can also come from config, as `default_providers`. Their domains
@@ -102,8 +103,8 @@ the plugin RSA keys:
  saml: [signing_keys: [[private_key: File.read!("sp.key"), certificate: File.read!("sp.crt")]]]}
 ```
 
-The first key signs. All are published in the metadata, so you can announce
-a new key before you switch to it. Without keys, requests go unsigned.
+First key signs. All are published in the metadata, so you can announce a
+new key before switching to it. Without keys, requests go unsigned.
 
 A SAML response must:
 
@@ -121,9 +122,9 @@ padding-oracle attacks. XML is parsed with OTP's `xmerl`, with DTDs and
 entities refused. A refused response sends the user to the error page with
 `invalid_saml_response`; the reason is only in your logs.
 
-The user's email and name come from the assertion's attributes. Common
-names (`email`, `mail`, `givenName`, `displayName`, Microsoft's and the
-standard OIDs) work as they are; set `mapping` for others, like
+User's email and name come from the assertion's attributes. Common names
+(`email`, `mail`, `givenName`, `displayName`, Microsoft's and the standard
+OIDs) work as they are. Set `mapping` for others, like
 `%{"email" => "urn:custom:mail"}`.
 
 With an `slo_url`, `POST /auth/sso/saml2/logout` ends the session and
@@ -159,7 +160,7 @@ POST /auth/sso/request-domain-verification
 200 {"record": "_authmk-sso.acme.com", "value": "authmk-sso-verification=..."}
 ```
 
-The customer publishes the record, then you call
+Customer publishes the record, then you call
 `POST /auth/sso/verify-domain` with the same `provider_id`. It answers
 `{"domain_verified": true}`, or the error `domain_not_verified` while DNS
 hasn't caught up.

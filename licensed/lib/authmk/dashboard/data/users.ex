@@ -83,7 +83,7 @@ defmodule Authmk.Dashboard.Data.Users do
       subscriptions: subscriptions(ctx, user),
       events:
         if(Data.enabled?(ctx, AuditLog),
-          do: AuditLog.list_events(ctx.config.auth, user_id: user.id, limit: 20).events,
+          do: latest_events(ctx, user),
           else: []
         )
     }
@@ -117,6 +117,9 @@ defmodule Authmk.Dashboard.Data.Users do
       created_at: account.inserted_at
     }
   end
+
+  defp latest_events(ctx, user),
+    do: AuditLog.list_events(ctx.config.auth, user_id: user.id, limit: 20, tenant: :all).events
 
   defp api_keys(ctx, user) do
     for key <- by_user(ctx, :api_key, user) do

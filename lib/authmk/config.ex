@@ -101,6 +101,7 @@ defmodule Authmk.Config do
 
     check_storage!(config)
     check_sessions!(config)
+    check_legacy_hashers!(config)
     config
   end
 
@@ -159,6 +160,18 @@ defmodule Authmk.Config do
       true ->
         :ok
     end
+  end
+
+  # Without `handles?/1`, a legacy hasher would fail every password sign-in.
+  defp check_legacy_hashers!(config) do
+    Enum.each(config.legacy_password_hashers, fn hasher ->
+      Code.ensure_loaded!(hasher)
+
+      if not function_exported?(hasher, :handles?, 1) do
+        raise ArgumentError,
+              "legacy_password_hashers: #{inspect(hasher)} needs handles?/1 (see Authmk.Password)"
+      end
+    end)
   end
 
   @doc "Stores a loaded config."

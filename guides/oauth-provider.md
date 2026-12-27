@@ -1,16 +1,15 @@
 # OAuth provider
 
-Other apps sign their users in with your accounts ("Sign in with Acme"),
+Other apps sign their users in with your accounts ("Sign in with Acme")
 and get tokens for your APIs. `Authmk.Plugins.OAuthProvider` makes your app
-an OAuth 2.1 authorization server and an OpenID Connect provider. It runs
-the authorization code flow with PKCE, and the refresh token, client
-credentials, device code and JWT bearer grants.
+an OAuth 2.1 authorization server and OpenID Connect provider. Runs the
+authorization code flow with PKCE. Other grants: refresh token, client
+credentials, device code and JWT bearer.
 
 ## Setup
 
-The provider needs `Authmk.Plugins.JWT`, whose keys sign ID tokens. Most
-OpenID Connect clients expect RS256, and the JWT plugin's default is EdDSA,
-so set it:
+Provider needs `Authmk.Plugins.JWT`: its keys sign ID tokens. Most OpenID
+Connect clients expect RS256. JWT plugin default is EdDSA, so set it:
 
 ```elixir
 use Authmk,
@@ -31,8 +30,8 @@ ask for (default: `openid`, `profile`, `email` and `offline_access`).
 
 ## Registering clients
 
-Register your own apps from server code, for example in a seed or a mix
-task. Metadata uses RFC 7591's names:
+Register your own apps from server code, for example in a seed or mix
+task. Metadata uses RFC 7591 names:
 
 ```elixir
 {:ok, client} =
@@ -51,26 +50,26 @@ Options: `user_id:` and `reference_id:` (an organization) own the client;
 `skip_consent: true` is for your own first-party apps (or list their ids in
 `trusted_clients`).
 
-What authmk checks on every registration:
+Checked on every registration:
 
   * Redirect URIs are HTTPS, or HTTP on `localhost` and loopback addresses.
     Native apps (`"application_type" => "native"`) may also use their own
     schemes, like `com.example.app:/callback`. Fragments and `javascript:`,
     `data:`, `vbscript:` and `file:` URIs are refused.
-  * `token_endpoint_auth_method` is `client_secret_basic` (the default),
-    `client_secret_post`, `private_key_jwt` or `none` (a public client, with
-    no secret).
+  * `token_endpoint_auth_method` is `client_secret_basic` (default),
+    `client_secret_post`, `private_key_jwt` or `none` (public client, no
+    secret).
   * Public clients can't use `client_credentials` or the JWT bearer grant.
   * `scope` may only name the provider's `scopes`.
-  * PKCE is required for every client. A confidential client may opt out
-    with `"require_pkce" => false`.
+  * Every client needs PKCE. A confidential client may opt out with
+    `"require_pkce" => false`.
 
-Signed-in users can manage their own clients through
+Signed-in users manage their own clients through
 `POST /auth/oauth2/create-client`, `GET /auth/oauth2/get-client`,
 `GET /auth/oauth2/get-clients`, `POST /auth/oauth2/update-client`,
 `POST /auth/oauth2/delete-client` and `POST /auth/oauth2/client/rotate-secret`.
-`client_privileges` decides who may do what, and `client_reference` lets
-an organization's members share clients.
+`client_privileges` decides who may do what. `client_reference` lets an
+organization's members share clients.
 
 ### Dynamic registration
 
@@ -86,27 +85,26 @@ POST /auth/oauth2/register
 
 By default this needs a signed-in user, who then owns the client. With
 `allow_unauthenticated_client_registration: true`, anyone may register
-public clients, and only those. Any origin may call it (10 a minute), but
-the session only counts from trusted origins, so another site can't
-register clients in a signed-in user's name.
+public clients, and only those. Any origin may call it (10 a minute). The
+session only counts from trusted origins, so another site can't register
+clients in a signed-in user's name.
 
 ### Client ID metadata documents
 
 With `client_id_metadata_documents: true`, a client's `client_id` may be an
-HTTPS URL that serves its metadata as JSON, as MCP clients do. There is no
+HTTPS URL that serves its metadata as JSON, as MCP clients do. No
 registration step: authmk fetches the document when the client shows up,
 and again when it goes stale (after its `max-age`, between 5 minutes and a
 day). The fetch is guarded: HTTPS only, no redirects, at most 5 KB and 5
 seconds, and never to private, loopback or link-local addresses. That's
 checked again when connecting, against the address the connection uses,
 so DNS rebinding can't get around it. The document's `client_id` must
-equal its URL, and it can't hold a secret, so
-these clients are public or use `private_key_jwt`. A document that can't
-be fetched again isn't trusted.
+equal its URL. It can't hold a secret, so these clients are public or use
+`private_key_jwt`. A document that can't be fetched again isn't trusted.
 
 ## Signing in
 
-A client sends the user to the authorization endpoint:
+Client sends the user to the authorization endpoint:
 
 ```
 GET /auth/oauth2/authorize?response_type=code&client_id=...
@@ -115,7 +113,7 @@ GET /auth/oauth2/authorize?response_type=code&client_id=...
 ```
 
   1. If the user isn't signed in, they go to your `login_page` with
-     `client_id`, `scope` and `oauth_query`. After they sign in, your page
+     `client_id`, `scope` and `oauth_query`. After sign-in, your page
      posts `oauth_query` to `POST /auth/oauth2/continue` and follows the
      `url` it gets back.
   2. If they haven't agreed to these scopes for this client, they go to
@@ -132,7 +130,7 @@ GET /auth/oauth2/authorize?response_type=code&client_id=...
 
      `scope` may narrow what was asked. `accept: false` sends the client
      `access_denied`.
-  3. The client trades the code for tokens:
+  3. Client trades the code for tokens:
 
      ```http
      POST /auth/oauth2/token
@@ -144,8 +142,8 @@ GET /auth/oauth2/authorize?response_type=code&client_id=...
           "scope": "openid email offline_access", "refresh_token": "...", "id_token": "eyJ..."}
      ```
 
-A refresh token comes only with the `offline_access` scope, and only for
-clients registered with the `refresh_token` grant. An ID token comes only
+Refresh token comes only with the `offline_access` scope, and only for
+clients registered with the `refresh_token` grant. ID token comes only
 with `openid`.
 
 `prompt=none`, `prompt=login`, `prompt=consent` and `max_age` work as
@@ -173,9 +171,9 @@ after the request, not before.
   * Refresh tokens belong to the session they came from, through every
     rotation. When that session ends (sign-out, `/revoke-sessions`, a ban,
     a directory deactivating the user), its refresh tokens end with it,
-    `offline_access` or not. A session that simply expires leaves them.
+    `offline_access` or not. A session that expires leaves them.
   * Every grant asks the plugins whether the user may still get tokens
-    (`c:Authmk.Plugin.check_user/2`): banned users (`Authmk.Plugins.Admin`)
+    (`c:Authmk.Plugin.check_user/2`). Banned users (`Authmk.Plugins.Admin`)
     and users their directory deactivated (`Authmk.Plugins.SCIM`) get
     `invalid_grant`, even from a refresh token whose session expired long
     ago.
@@ -201,11 +199,11 @@ with `"dpop_bound_access_tokens" => true` must use DPoP (RFC 9449).
     RP-Initiated Logout). With an `id_token_hint` from the current session
     they're signed out at once; otherwise they confirm on your
     `logout_page`. When a session ends, clients with a
-    `backchannel_logout_uri` are told with a signed logout token, and the
+    `backchannel_logout_uri` are told with a signed logout token. The
     access and refresh tokens that session gave out end with it.
 
   * `GET /auth/oauth2/get-consents` lists the clients the signed-in user
-    agreed to, with their scopes; `POST /auth/oauth2/revoke-consent`
+    agreed to, with their scopes. `POST /auth/oauth2/revoke-consent`
     (`client_id`) takes that back: the client must ask again, and every
     token it holds for the user ends. From server code (an admin console),
     `list_consents/3` and `revoke_consent/4`.
@@ -215,9 +213,9 @@ Anyone who can register a client chooses its `jwks_uri` and
 to public addresses (checked when connecting). Your own apps listed in
 `trusted_clients` may use addresses on your private network.
 
-The token, introspection and revocation endpoints authenticate the client
-with the method it registered: HTTP Basic, `client_secret` in the body,
-a `private_key_jwt` assertion, or for public clients only `client_id`.
+Token, introspection and revocation endpoints authenticate the client with
+its registered method: HTTP Basic, `client_secret` in the body, a
+`private_key_jwt` assertion, or for public clients only `client_id`.
 
 ## Discovery
 
@@ -230,10 +228,10 @@ router:
 plug Authmk.Plug.WellKnown, auth: MyApp.Auth
 ```
 
-It serves both at the root, also with the issuer's path after them
+Serves both at the root, also with the issuer's path after them
 (`/.well-known/oauth-authorization-server/auth`), to any origin. Other
-requests pass through. The signing keys are at `/auth/jwks` (`jwks_uri`).
-The `metadata` option changes what the documents advertise.
+requests pass through. Signing keys are at `/auth/jwks` (`jwks_uri`).
+`metadata` option changes what the documents advertise.
 
 ## Protecting your API
 
@@ -256,10 +254,10 @@ Elsewhere, call `Authmk.Plugins.OAuthProvider.verify_access_token/3`.
 ### Tokens for other services
 
 List your APIs in `resources`. A client then asks for a token for one with
-the `resource` parameter (RFC 8707), and gets a JWT (RFC 9068) with the
+the `resource` parameter (RFC 8707). It gets a JWT (RFC 9068) with the
 resource as its `aud`, signed with the JWT plugin's keys. The API can check
 it alone with the JWKS. A resource outside `resources` is refused with
-`invalid_target`, and a code or refresh token can't be traded for another
+`invalid_target`. A code or refresh token can't be traded for another
 resource than the one approved.
 
 ## MCP servers
@@ -290,7 +288,7 @@ plug Authmk.Plug.RequireAccessToken,
   resource_metadata: "https://example.com/.well-known/oauth-protected-resource/mcp"
 ```
 
-A client without a token gets a 401 whose `WWW-Authenticate` header points
+Client without a token gets a 401 whose `WWW-Authenticate` header points
 at the metadata. From there it finds this server, registers itself, and
 asks for a token with `resource` set to the MCP server's URL. Registration,
 token and user info allow CORS, so this works from a browser too. Each
@@ -314,8 +312,8 @@ claims, like roles, with `access_token_claims`:
 
 `user` is `nil` for client credentials tokens. Protocol claims (`iss`,
 `sub`, `exp`, `client_id`, `scope`...) can't be replaced; `aud` can, except
-in tokens for a resource. The tokens are still stored hashed, so
-revocation and introspection work as for the others.
+in tokens for a resource. Tokens are still stored hashed, so revocation
+and introspection work as for the others.
 
 ## Settings per client
 
@@ -329,7 +327,7 @@ client_options: fn client, _ctx ->
 end
 ```
 
-It may set `:code_expires_in`, `:access_token_expires_in`,
+May set `:code_expires_in`, `:access_token_expires_in`,
 `:id_token_expires_in`, `:refresh_token_expires_in`,
 `:require_pushed_authorization_requests` and `:signing_algorithm`. A
 signing algorithm must be the JWT plugin's `algorithm` or one of its
@@ -341,10 +339,10 @@ signing algorithm must be the JWT plugin's `algorithm` or one of its
 
 ## Tenants
 
-One app can be the provider of several tenants, such as organizations or
-realms of your own, each with its own clients, issuer, endpoints and
-signing keys. authmk's `tenant` option says which tenant a request is for;
-the app picks it from the path or host before forwarding to authmk:
+One app can be the provider for several tenants, such as organizations or
+your own realms. Each has its own clients, issuer, endpoints and signing
+keys. authmk's `tenant` option says which tenant a request is for. The app
+picks it from the path or host before forwarding to authmk:
 
 ```elixir
 use Authmk,
@@ -370,9 +368,9 @@ def endpoint_url(_endpoint, _ctx), do: nil
 A plug of yours matches `/realms/:realm/...`, puts the realm on the conn
 and rewrites the path to authmk's (`/oauth2/token`, `/jwks`,
 `/.well-known/openid-configuration`...) before calling the auth module.
-`endpoint_url` returns those public URLs (`nil` keeps authmk's), so
-discovery advertises them and DPoP proofs and client assertions are
-checked against them.
+`endpoint_url` returns those public URLs (`nil` keeps authmk's). Discovery
+then advertises them, and DPoP proofs and client assertions are checked
+against them.
 
 With `tenants: true`:
 
@@ -431,12 +429,12 @@ Your page looks the code up with `GET /auth/device?user_code=...`, shows
 which client asks, and posts `user_code` to `POST /auth/device/approve` or
 `POST /auth/device/deny`. The device polls `POST /auth/oauth2/token` with
 `grant_type=urn:ietf:params:oauth:grant-type:device_code`, its
-`device_code` and `client_id` (and `resource`, for an MCP server), and gets
+`device_code` and `client_id` (and `resource`, for an MCP server). It gets
 `authorization_pending` or `slow_down` until the user decides. Device codes
 are stored hashed and work once.
 
 Only registered, enabled clients with that grant type get codes, for
-scopes they may ask for: others get `invalid_client`,
+scopes they may ask for. Others get `invalid_client`,
 `unauthorized_client` or `invalid_scope`, so a code never names a client
 that doesn't exist. The scope is checked again before an approved code is
 used up. Pass DeviceAuthorization's `validate_client` to decide yourself

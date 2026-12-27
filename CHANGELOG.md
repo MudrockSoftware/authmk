@@ -8,15 +8,20 @@ and how to upgrade.
 
 Options and functions for apps with several tenants, and for bringing users
 over from another system. Nothing changes for apps that don't use them,
-except that endpoint telemetry has a new `tenant` metadata key, and for the
-fix at the end of this list.
+except two things: endpoint telemetry has a new `tenant` metadata key, and
+the fix near the end of this list.
 
 - New `endpoint_base_url` option: `fn ctx -> url end`, where authmk's
-  endpoints live for a request (one path per tenant, say). Links in emails
-  (magic links, verification, password reset) use it.
+  endpoints live for a request (say, one path per tenant). Every endpoint
+  URL authmk builds uses it: links in emails, social and SSO redirect URIs,
+  SAML ACS and metadata URLs, JWKS URL, OAuth provider's endpoints in
+  discovery, SCIM locations, error page. Register each tenant's redirect
+  URI with the provider. The OAuth provider's issuer does not follow it:
+  set `issuer`. `Authmk.Plugins.OAuthProxy` still sends providers to
+  production's callback.
 - `Authmk.Plugins.Captcha`: `provider`, `secret_key` and `site_key` also
-  take a function of the context (a `nil` secret means no captcha for that
-  request), and the token also comes from the provider's form field
+  take a function of the context (`nil` secret: no captcha for that
+  request). The token also comes from the provider's form field
   (`cf-turnstile-response`, `g-recaptcha-response`, `h-captcha-response`,
   ...) or `captcha_response`, so plain HTML forms work.
 - `Authmk.Plugins.Security`: proof of work also reads `pow_challenge` and
@@ -26,28 +31,32 @@ fix at the end of this list.
 - `Authmk.Plugins.TwoFactor`: `two_factor_page` and `totp_period` also take
   a function of the context.
 - `Authmk.Plugins.Passkey`: `origin`, `rp_id`, `rp_name` and
-  `user_verification` also take a function of the context. The rename and
-  delete endpoints also take the passkey as `id`, for HTML forms.
+  `user_verification` also take a function of the context. Rename and
+  delete endpoints also take the passkey as `passkey_id`, for HTML forms.
+  Without `id` or `passkey_id` they answer 404 `passkey_not_found`, no
+  longer 422 `validation_failed`.
 - `Authmk.Plugins.EmailOTP`: new `types` option, the code types the plugin
-  handles; the endpoints of the others are left out.
+  handles. Endpoints of the others are left out.
 - `Authmk.Plugins.AuditLog`: new `tenants` option. Events keep the request's
-  tenant in a new `tenant` column (run `mix authmk.gen.migration`), and the
-  endpoints and `list_events/2` list one tenant's events.
+  tenant in a new `tenant` column (run `mix authmk.gen.migration`). The
+  endpoints and `list_events/2` list one tenant's events. `list_events/2`
+  with `tenant: :all` lists every tenant's, as the dashboard does.
 - `Authmk.Plugins.OAuthProvider`: users list the clients they agreed to
   (`GET /oauth2/get-consents`) and take that back
-  (`POST /oauth2/revoke-consent`), which also ends the client's tokens for
-  them; from server code, `list_consents/3` and `revoke_consent/4`.
-  `create_client/3` takes `:client_secret` to keep a secret from another
+  (`POST /oauth2/revoke-consent`). Taking it back also ends the client's
+  tokens for them. From server code: `list_consents/3` and
+  `revoke_consent/4`. A code issued before the revoke gets no tokens after
+  it. `create_client/3` takes `:client_secret` to keep a secret from another
   system.
 - `Authmk.Plugins.JWT.import_key/3`: signs with a key from another system.
 - New `Authmk.Import`: creates users from server code, with a given id and
-  password hash (`user/2`), and gives them the authenticator app they
-  already use (`totp/3`).
+  password hash (`user/2`). Gives them the authenticator app they already
+  use (`totp/3`).
 - New `legacy_password_hashers` option and `Authmk.Password.PBKDF2`:
   imported PBKDF2 hashes are checked, then replaced with a
   `password_hasher` hash at the next sign-in. `Authmk.Password` has a new
-  optional `handles?/1` callback, implemented by the Argon2 and Bcrypt
-  hashers.
+  optional `handles?/1` callback. The Argon2 and Bcrypt hashers implement
+  it. A legacy hasher without it stops the app at startup.
 - Endpoint telemetry (`[:authmk, :endpoint, ...]`) and OpenTelemetry spans
   carry the request's `tenant`.
 - **Fixed: IPv4 clients of an IPv6 listener shared one rate limit.** A
@@ -56,7 +65,7 @@ fix at the end of this list.
   could use up everyone's sign-in attempts. They are now read as IPv4
   addresses, in sessions, the audit log and IP allow and block lists too.
   Apps that read the client IP from a proxy header weren't affected.
-- The deployment guide has a new section on running in 256 MB of memory.
+- Deployment guide: new section on running in 256 MB of memory.
 
 ## 1.2.3
 
@@ -66,11 +75,11 @@ don't use the new functions and options.
 
 - New `Authmk.run/4`: runs an endpoint for a request your app serves
   itself (a controller action behind your own form) and gives you its
-  result, such as `:enable_two_factor`'s authenticator URI and backup codes,
-  which a form posting straight to authmk can't show. It goes through the
-  same session, hooks, origin check, rate limits and telemetry as a request
-  over HTTP, and runs endpoints that change something only for a non-`GET`
-  request.
+  result. Example: `:enable_two_factor`'s authenticator URI and backup
+  codes, which a form posting straight to authmk can't show. It goes through
+  the same session, hooks, origin check, rate limits and telemetry as a
+  request over HTTP. It runs endpoints that change something only for a
+  non-`GET` request.
 - New `Authmk.Context.put_sign_in_data/3` and `sign_in_data/1`: state an app
   keeps about a sign-in in its hooks. `Authmk.Plugins.TwoFactor` stores it
   with the challenge, so it is there when the second factor finishes the
@@ -106,14 +115,14 @@ issue refresh tokens (the `offline_access` scope).
 
 One app as the OAuth and OpenID Connect provider of several tenants
 (organizations, or realms of your own), and more control over tokens. All
-of it is opt-in; nothing changes for apps that don't set the new options.
+opt-in: nothing changes for apps that don't set the new options.
 
 - New `tenant` option, `fn conn -> tenant_id | nil end`: the tenant a
-  request is for. It is on `Authmk.Context` as `tenant`.
+  request is for. On `Authmk.Context` as `tenant`.
 - `Authmk.Plugins.OAuthProvider`, `tenants: true`: clients belong to tenants
-  (their `reference_id`), requests find only their tenant's clients and
-  tokens, and a `client_id` is unique per tenant. `create_client/3`,
-  `public_client/3` and `verify_access_token/3` take `tenant:`, and
+  (their `reference_id`). Requests find only their tenant's clients and
+  tokens. A `client_id` is unique per tenant. `create_client/3`,
+  `public_client/3` and `verify_access_token/3` take `tenant:`.
   `Authmk.Plug.RequireAccessToken` checks the request's tenant. Signed
   sign-in and consent requests (`oauth_query`) only continue in the tenant
   they were made in. Changes the clients table's indexes: run
@@ -124,11 +133,11 @@ of it is opt-in; nothing changes for apps that don't set the new options.
 - `Authmk.Plugins.JWT`, `extra_algorithms`: more algorithms to sign with on
   request, each with its own keys in the JWKS.
 - `Authmk.Plugins.OAuthProvider`: `issuer`, `login_page`, `consent_page` and
-  `logout_page` may be functions of the context; `endpoint_url` gives the
+  `logout_page` may be functions of the context. `endpoint_url` gives the
   public URLs of endpoints the app serves at its own paths (discovery, and
   the URLs DPoP proofs and client assertions are checked against).
 - `Authmk.Plugins.OAuthProvider`, `jwt_access_tokens: true`: every access
-  token is a JWT (RFC 9068), not only those for a resource; `aud` is the
+  token is a JWT (RFC 9068), not only those for a resource. `aud` is the
   client unless `access_token_claims` sets one.
 - `Authmk.Plugins.OAuthProvider`, `access_token_claims`: your claims in JWT
   access tokens, like roles.
@@ -149,11 +158,11 @@ Authorization across organizations and teams. Run `mix authmk.gen.migration`
 after upgrading if you use teams or the new plugin.
 
 - `Authmk.Plugins.Gate`: may this user do this action on this record?
-  Abilities and roles are declared in code, at four levels: the app
+  Declare abilities and roles in code, at four levels: the app
   (`user.role`, from `Authmk.Plugins.Admin`), organization members, teams
-  and members inside teams. App admins may do everything, organization
-  admins everything in their own organization, teams pass their access to
-  their members, and a member's role in a team narrows it. Each
+  and members inside teams. App admins may do everything. Organization
+  admins may do everything in their own organization. Teams pass their
+  access to their members, and a member's role in a team narrows it. Each
   organization may override the code's roles and define its own, through
   server functions and endpoints. `allows?/4`, `authorize/4` and
   `abilities/3` read the database on every check.
@@ -169,10 +178,10 @@ after upgrading if you use teams or the new plugin.
 ## 1.1.0
 
 The admin dashboard grows from a browser into a place to run your app's
-auth. Every page shows only what the app has set up, and every change made
-from the dashboard is written to the audit log (`dashboard.*` events, with
-the admin as the actor). Run `mix authmk.gen.migration` after upgrading if
-you add `Authmk.Dashboard.Branding` or new fields.
+auth. Every page shows only what the app has set up. Every change made
+from the dashboard goes to the audit log (`dashboard.*` events, with the
+admin as the actor). Run `mix authmk.gen.migration` after upgrading if you
+add `Authmk.Dashboard.Branding` or new fields.
 
 ### Dashboard (needs a licence key in production)
 
@@ -202,8 +211,8 @@ you add `Authmk.Dashboard.Branding` or new fields.
   expiry), SCIM connections, payment webhooks, secondary storage, background
   jobs and the audit log, with warnings on the home page.
 - **Branding**: `Authmk.Dashboard.Branding`, a plugin that keeps the app's
-  name, logo and colour, edited in the dashboard and used by the dashboard,
-  authmk's pages and `Authmk.Emails`. The logo is served from your app at
+  name, logo and colour. Edit them in the dashboard. The dashboard, authmk's
+  pages and `Authmk.Emails` use them. Your app serves the logo at
   `<base URL>/branding/logo`, so that nothing in it runs. Without a licence
   key outside development, pages and emails keep authmk's look.
 - New Admin permissions for the dashboard: `organization: create, update,
@@ -216,7 +225,7 @@ you add `Authmk.Dashboard.Branding` or new fields.
 - **Branding hook**: plugins may implement the new optional
   `c:Authmk.Plugin.branding/1` (app name, logo URL, primary colour).
   `Authmk.Branding.get/1` merges it over the config, drops invalid values
-  and works out a readable text colour; the error page and `Authmk.Emails`
+  and works out a readable text colour. The error page and `Authmk.Emails`
   use it. A branding plugin that fails falls back to the defaults.
 - **Your own error page**: `errors: [page: {module, function}]` renders the
   app's template at `/auth/error`, with the error and the branding. If it
@@ -225,9 +234,9 @@ you add `Authmk.Dashboard.Branding` or new fields.
   `currency`, in minor units, checked at startup).
   `Authmk.Payments.change_plan/4`, `cancel/3` and `resume/2` manage
   subscriptions from server code through the provider (Stripe, Polar,
-  Chargebee, Creem, Dodo Payments and Commet), saved as webhooks save them,
-  so lifecycle hooks fire. `monthly_amount/2`, `active?/1`, `provider/1` and
-  `supports?/2` are new, and so are the optional `change_plan/4` and
+  Chargebee, Creem, Dodo Payments and Commet). Changes are saved as webhooks
+  save them, so lifecycle hooks fire. New: `monthly_amount/2`, `active?/1`,
+  `provider/1`, `supports?/2`, and the optional `change_plan/4` and
   `resume/3` callbacks of `Authmk.Payments.Provider`. New error codes:
   `subscription_canceled`, `not_scheduled_to_cancel`, `not_supported` and
   `plan_change_needs_payment`.
@@ -240,17 +249,16 @@ you add `Authmk.Dashboard.Branding` or new fields.
   not-found errors instead of raising, in `add_member/4`,
   `set_member_role/4` and `remove_member/3` too.
 - **Audit log**: sign-ins and sign-ups record how (`metadata.method`:
-  `"email"`, a provider's id, `"passkey"`, `"sso"`, `"two-factor"`...), and
-  failed sign-ins are recorded as `sign_in.failed`, with the method and the
+  `"email"`, a provider's id, `"passkey"`, `"sso"`, `"two-factor"`...).
+  Failed sign-ins are recorded as `sign_in.failed`, with the method and the
   error code, never the email tried.
 - `Authmk.Plugins.LastSignInMethod` now also records Apple's form-post
   social callbacks.
 
 ## 1.0.0
 
-The first stable release. Its public API, plugin API, endpoints and error
-codes are covered by the [stability guide](guides/stability.md) from here
-on.
+First stable release. The [stability guide](guides/stability.md) covers its
+public API, plugin API, endpoints and error codes from here on.
 
 Everything planned for 1.0: email and password, sessions, social sign-in
 with more than 40 built-in providers, two-factor authentication, passkeys,
@@ -266,7 +274,7 @@ Found while documenting 1.0, and fixed before release:
 
 - **Admin roles had no ceiling.** A custom admin role with a few actions,
   like `user: [:set_password]`, could use them on stronger accounts, admins
-  included, and `user: [:set_role]` could hand out any role, its own
+  included. `user: [:set_role]` could hand out any role, its own
   included. An admin now needs every admin permission a user has to change
   them, sign in as them or give them a role (`Admin.can_manage?/3`). The
   dashboard checks the same.
@@ -310,21 +318,21 @@ Found while documenting 1.0, and fixed before release:
   `backchannel_logout_uri`, except for `trusted_clients`.
 - **Passkey and SIWE sign-ups no longer hold unproven emails.** The account
   gets a placeholder email, and the address it was given gets a change-email
-  link; the address joins the account, verified, when the link is opened.
+  link. The address joins the account, verified, when the link is opened.
   Before, anyone could take an address this way, keep its owner from
   signing up, and wait in the account the owner would reach with a magic
   link or a password reset. Both endpoints take an optional `callback_url`
   for that link.
 - **Unverified emails change through a link too.** `POST /change-email`
-  used to move an unverified account to the new address at once; now the
+  used to move an unverified account to the new address at once. Now the
   new address gets the link, as for verified ones, so no account holds an
   address nobody proved.
 - **SIWE nonces can't be cancelled by others.** Asking for a nonce used to
   replace the wallet's pending one, so anyone could keep a wallet's sign-in
   failing. Each nonce now stands alone, and still works once.
 - **Phone codes are limited per number.** `send_limit` (5 an hour by
-  default) caps codes to one number from any client, against SMS pumping;
-  reset requests count before the number is looked up.
+  default) caps codes to one number from any client, against SMS pumping.
+  Reset requests count before the number is looked up.
 - **Bcrypt refuses new passwords over 72 bytes** with `password_too_long`,
   instead of ignoring the rest. Passwords set before keep working.
 - **Device authorization**: with the OAuth provider, only its registered
@@ -348,15 +356,15 @@ Found while documenting 1.0, and fixed before release:
 
 - `revoke_sessions_on_password_reset` defaults to `true`: a reset ends every
   session, since whoever knew the old password may still be signed in.
-- The Security plugin's `unique_canonical` docs said it was on by default;
-  it's off, as before.
+- The Security plugin's `unique_canonical` docs said it was on by default.
+  It is off, as before.
 - Migration, schema-resolution and OAuth-flow internals are no longer
-  documented; they were never meant to be called.
+  documented. They were never meant to be called.
 - Every log message goes through `Authmk.Log`, so `domain: [:authmk]`
   filters catch the billing, SSO, Stripe, Dub, Autumn, last sign-in method
   and dashboard messages too.
 
 ### Fixed
 
-- Google One Tap's redirect mode is recorded by `LastSignInMethod`.
+- `LastSignInMethod` records Google One Tap's redirect mode.
 - The dashboard's lists failed on MySQL.

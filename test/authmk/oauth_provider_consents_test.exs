@@ -51,27 +51,33 @@ defmodule Authmk.OAuthProviderConsentsTest do
   end
 
   defp tokens_with_consent(browser, client) do
+    {_browser, code, verifier} = code_with_consent(browser, client)
+    server = server(client)
+    {server, exchange(server, code, verifier)}
+  end
+
+  defp code_with_consent(browser, client) do
     verifier = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
     challenge = :sha256 |> :crypto.hash(verifier) |> Base.url_encode64(padding: false)
 
     {browser, conn} = authorize(browser, client, challenge)
     assert "http://localhost:4000/consent?" <> _ = consent_page = redirected_to(conn)
 
-    {_browser, conn} =
+    {browser, conn} =
       post(browser, "/oauth2/consent", %{
         oauth_query: query(consent_page)["oauth_query"],
         accept: true
       })
 
-    code = query(json(conn)["url"])["code"]
+    {browser, query(json(conn)["url"])["code"], verifier}
+  end
+
+  defp server(client) do
     credentials = Base.encode64(client.client_id <> ":" <> client.client_secret)
+    %{Browser.new(Auth) | origin: nil, headers: [{"authorization", "Basic " <> credentials}]}
+  end
 
-    server = %{
-      Browser.new(Auth)
-      | origin: nil,
-        headers: [{"authorization", "Basic " <> credentials}]
-    }
-
+  defp exchange(server, code, verifier) do
     {_server, conn} =
       post(server, "/oauth2/token", %{
         grant_type: "authorization_code",
@@ -80,7 +86,7 @@ defmodule Authmk.OAuthProviderConsentsTest do
         code_verifier: verifier
       })
 
-    {server, json(conn)}
+    json(conn)
   end
 
   defp active?(server, token) do
@@ -117,6 +123,17 @@ defmodule Authmk.OAuthProviderConsentsTest do
 
     {_browser, conn} = post(browser, "/oauth2/revoke-consent", %{client_id: client.client_id})
     assert json(conn)["error"]["code"] == "consent_not_found"
+  end
+
+  # Regression: a code issued before the revoke still got tokens after it.
+  test "a code from before the revoke gets no tokens", %{browser: browser, client: client} do
+    {browser, _user} = sign_up(browser)
+    {browser, code, verifier} = code_with_consent(browser, client)
+
+    {_browser, conn} = post(browser, "/oauth2/revoke-consent", %{client_id: client.client_id})
+    assert json(conn) == %{"success" => true}
+
+    assert %{"error" => "invalid_grant"} = exchange(server(client), code, verifier)
   end
 
   test "revoking from server code", %{browser: browser, client: client} do

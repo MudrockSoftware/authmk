@@ -176,7 +176,7 @@ defmodule Authmk.Dashboard.Data do
       %{events: events, total: total} =
         AuditLog.list_events(
           ctx.config.auth,
-          Keyword.merge(filters, limit: @page, offset: offset)
+          Keyword.merge(filters, limit: @page, offset: offset, tenant: :all)
         )
 
       %{events: events, total: total}

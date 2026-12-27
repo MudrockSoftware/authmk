@@ -81,6 +81,13 @@ defmodule Authmk.ImportTest do
     assert {:error, %{code: :user_already_exists}} =
              Import.user(Auth, %{email: "ada@example.com"})
 
+    # Regression: a taken id raised Ecto.ConstraintError.
+    id = Ecto.UUID.generate()
+    assert {:ok, _user} = Import.user(Auth, %{id: id, email: "eve@example.com"})
+
+    assert {:error, %{code: :user_already_exists}} =
+             Import.user(Auth, %{id: id, email: "mallory@example.com"})
+
     assert {:error, %{code: :password_too_short}} =
              Import.user(Auth, %{email: "bob@example.com", password: "short"})
   end

@@ -15,7 +15,7 @@ Browsers treat the API's cookies as third-party. Safari's Intelligent
 Tracking Prevention blocks them outright, and other browsers increasingly
 do too: sign-in seems to work, then the user appears signed out.
 
-There are two fixes.
+Two fixes.
 
 ### Proxy the API through the frontend's host
 
@@ -25,8 +25,8 @@ Serve authmk under the frontend's own domain, so its cookies are first-party:
 https://app.example-frontend.com/auth/*  →  https://api.example.com/auth/*
 ```
 
-Configure the rewrite in your hosting provider or reverse proxy, set
-`base_url` to the frontend's URL, and the browser never sees another site.
+Configure the rewrite in your hosting provider or reverse proxy, and set
+`base_url` to the frontend's URL. The browser then never sees another site.
 
 ### Use one parent domain
 
@@ -49,11 +49,11 @@ this when you control all of them.
 
 ## Mobile apps and API clients
 
-Clients that aren't browsers can't use `HttpOnly` cookies the same way: use
-bearer tokens (`Authmk.Plugins.Bearer`). Requests without cookies or an
-`Origin` header skip the browser CSRF check, since they can't be forged by a
-website. See [SPAs, desktop and mobile apps](api-clients.md), which also
-covers CORS for browser apps on other origins.
+Non-browser clients can't use `HttpOnly` cookies the same way: use bearer
+tokens (`Authmk.Plugins.Bearer`). Requests without cookies or an `Origin`
+header skip the browser CSRF check: a website can't forge them. See
+[SPAs, desktop and mobile apps](api-clients.md). It also covers CORS for
+browser apps on other origins.
 
 ## Per-cookie settings
 

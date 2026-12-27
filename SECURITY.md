@@ -5,7 +5,7 @@ get priority over all other work.
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub:
+Report vulnerabilities privately through GitHub:
 <https://github.com/MudrockSoftware/authmk/security/advisories/new>
 
 Don't open a public issue for a vulnerability. Include what you found, how to
@@ -17,5 +17,5 @@ prefer otherwise.
 
 Security fixes go into the latest minor release of the current major
 version (1.x). When the only safe fix changes behaviour, it still ships in a
-patch release, and the release notes say what changed; see the
+patch release, and the release notes say what changed. See the
 [stability guide](guides/stability.md).

@@ -14,8 +14,8 @@ export function GET() {
         title: doc.title,
         section: section.id ? section.heading : "",
         url: section.id ? `${doc.path}#${section.id}` : doc.path,
-        text: section.text
-      }))
+        text: section.text,
+      })),
     ),
     ...exampleApps.flatMap((app) =>
       app.files.map((file) => ({
@@ -24,8 +24,8 @@ export function GET() {
         title: `${app.name}: ${file.title}`,
         section: "",
         url: `examples#${file.id}`,
-        text: `${file.description} ${file.path}`
-      }))
+        text: `${file.description} ${file.path}`,
+      })),
     ),
     ...publicModules.map((module) => ({
       id: `api:${module.name}`,
@@ -33,8 +33,8 @@ export function GET() {
       title: module.name,
       section: "",
       url: moduleUrl(module.name),
-      text: module.summary
-    }))
+      text: module.summary,
+    })),
   ];
   return json(entries);
 }

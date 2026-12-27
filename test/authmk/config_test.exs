@@ -22,6 +22,14 @@ defmodule Authmk.ConfigTest.NeedsGreeting do
   def depends_on, do: [Authmk.Test.GreetingPlugin]
 end
 
+defmodule Authmk.ConfigTest.NoHandles do
+  @behaviour Authmk.Password
+
+  def hash(password), do: "plain:" <> password
+  def verify(password, hash), do: hash == "plain:" <> password
+  def no_user_verify, do: false
+end
+
 defmodule Authmk.ConfigTest do
   use ExUnit.Case, async: true
 
@@ -122,6 +130,24 @@ defmodule Authmk.ConfigTest do
                start_supervised(NoJWTAuth)
 
       assert message =~ "needs the Authmk.Plugins.JWT plugin"
+    end
+
+    # Regression: such a hasher started fine, then every password sign-in
+    # answered 500.
+    test "a legacy password hasher without handles?/1" do
+      defmodule NoHandlesAuth do
+        use Authmk,
+          otp_app: :authmk,
+          repo: Authmk.Test.Repo,
+          plugins: [Authmk.Plugins.EmailPassword],
+          base_url: "http://localhost:4000",
+          legacy_password_hashers: [Authmk.ConfigTest.NoHandles]
+      end
+
+      assert {:error, {{%ArgumentError{message: message}, _stack}, _child}} =
+               start_supervised(NoHandlesAuth)
+
+      assert message =~ "Authmk.ConfigTest.NoHandles needs handles?/1"
     end
   end
 

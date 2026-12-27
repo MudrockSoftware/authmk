@@ -44,6 +44,24 @@ defmodule Authmk.OAuthProxyTest do
     def proxy_secret, do: "a shared secret for every deployment, 32+ bytes"
   end
 
+  defmodule TenantPreview do
+    use Authmk,
+      otp_app: :authmk,
+      repo: Authmk.Test.Repo,
+      base_url: "http://localhost:4000",
+      endpoint_base_url: &__MODULE__.endpoint_base_url/1,
+      background: :inline,
+      rate_limit: [enabled: false],
+      social_providers: [github: [client_id: "client-id", client_secret: "client-secret"]],
+      plugins: [
+        {Authmk.Plugins.OAuthProxy,
+         production_url: "https://app.example.com",
+         secret: "a shared secret for every deployment, 32+ bytes"}
+      ]
+
+    def endpoint_base_url(_ctx), do: "http://localhost:4000/orgs/acme/auth"
+  end
+
   @moduletag auth: Preview
 
   # Both deployments, here on one database (the preview's).
@@ -95,6 +113,17 @@ defmodule Authmk.OAuthProxyTest do
 
     {_browser, conn} = get(browser, "/get-session")
     assert json(conn)["user"]["email"] == "ada@example.com"
+  end
+
+  # Regression: `endpoint_base_url` sent the provider to the preview's own
+  # callback, which providers don't know.
+  @tag auth: TenantPreview
+  test "a preview with endpoint_base_url still uses production's callback", %{browser: browser} do
+    {_browser, url} = start(browser)
+    assert query(url)["redirect_uri"] == @production_callback
+
+    assert %{"to" => "http://localhost:4000/orgs/acme/auth/callback/github"} =
+             Plug.Crypto.verify(@secret, "authmk-oauth-proxy", query(url)["state"]) |> elem(1)
   end
 
   test "linking an account goes through production too", %{browser: browser} do

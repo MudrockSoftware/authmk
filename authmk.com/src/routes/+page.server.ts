@@ -49,6 +49,9 @@ plug Authmk.Plug.FetchSession, auth: MyApp.Auth`,
 export function load() {
   return {
     authModule: highlight(authModule, "elixir"),
-    steps: steps.map((step) => ({ title: step.title, html: highlight(step.code, step.lang) })),
+    steps: steps.map((step) => ({
+      title: step.title,
+      html: highlight(step.code, step.lang),
+    })),
   };
 }

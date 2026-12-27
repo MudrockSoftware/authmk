@@ -1,8 +1,8 @@
 # Migrating from Ash Authentication
 
-The path is the one in [Migrating from phx.gen.auth](migrating-from-phx-gen-auth.md),
+Same path as [Migrating from phx.gen.auth](migrating-from-phx-gen-auth.md),
 with Ash's names. authmk takes over the `users` table that your `User`
-resource uses; user IDs and passwords (bcrypt) stay. Users sign in once
+resource uses. User IDs and passwords (bcrypt) stay. Users sign in once
 more, since Ash's tokens don't carry over.
 
 ## Configure
@@ -32,7 +32,7 @@ Follow steps 2 to 4 of the phx.gen.auth guide, with these differences:
 
 The `users` table is authmk's now: create and change users through authmk.
 Your Ash `User` resource can keep reading the table (for relationships and
-policies) if you add authmk's new attributes and remove the
+policies). For that, add authmk's new attributes, and remove the
 `AshAuthentication` extension, its strategies and its `hashed_password`
 attribute. Actors in Ash policies come from `@current_user` (see
 `Authmk.Plug.FetchSession`):

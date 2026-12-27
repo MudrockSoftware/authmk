@@ -1,6 +1,6 @@
 # authmk.com
 
-authmk's website: the introduction, the docs, the example apps and search.
+authmk's website: introduction, docs, example apps and search.
 A static SvelteKit site (bun, Tailwind CSS, daisyUI) in Mudrock's theme.
 
 The docs aren't written here. At build time the site reads them from the
@@ -13,8 +13,8 @@ repository around it:
 - `lib/` and `licensed/lib` give the module names that link to HexDocs and
   appear in search.
 
-Code is highlighted with Shiki when the site is built, and search runs in the
-browser with MiniSearch over `/search.json`, built with the pages.
+Shiki highlights code when the site is built. Search runs in the browser
+with MiniSearch over `/search.json`, built with the pages.
 
 ## Developing
 

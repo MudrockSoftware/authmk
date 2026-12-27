@@ -4,7 +4,8 @@
 try {
   const theme = localStorage.getItem("authmk_theme");
   if (theme === "light" || theme === "dark") {
-    document.documentElement.dataset.theme = theme === "dark" ? "mudrock-dark" : "mudrock";
+    document.documentElement.dataset.theme =
+      theme === "dark" ? "mudrock-dark" : "mudrock";
   }
 } catch {
   // Storage can be blocked; the system setting applies then.

@@ -134,7 +134,8 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
          :ok <- pkce(data["code_challenge"], params["code_verifier"]),
          {:ok, resource} <- same_resource(data["resource"], params["resource"]),
          %{} = user <- Store.get_by(ctx, :user, id: data["user_id"]),
-         :ok <- session_alive(ctx, user, data["session_id"]) do
+         :ok <- session_alive(ctx, user, data["session_id"]),
+         true <- Authorize.granted?(ctx, client, user, data["scopes"]) do
       grant = %{
         user: user,
         scopes: data["scopes"],

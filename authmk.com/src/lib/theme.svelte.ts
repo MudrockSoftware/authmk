@@ -8,7 +8,10 @@ const THEME_KEY = "authmk_theme";
 
 type Choice = "light" | "dark";
 
-const themes: Record<Choice, string> = { light: "mudrock", dark: "mudrock-dark" };
+const themes: Record<Choice, string> = {
+  light: "mudrock",
+  dark: "mudrock-dark",
+};
 
 const prefersDark = new MediaQuery("(prefers-color-scheme: dark)");
 
@@ -28,5 +31,5 @@ export const theme = {
     choice = theme.dark ? "light" : "dark";
     localStorage.setItem(THEME_KEY, choice);
     document.documentElement.dataset.theme = themes[choice];
-  }
+  },
 };

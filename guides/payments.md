@@ -3,9 +3,8 @@
 authmk connects your users and organizations to a payment provider:
 Stripe, Polar, Chargebee, Creem, Dodo Payments or Commet through
 `Authmk.Payments`, or Autumn through its own plugin. Use one provider per
-app. Your provider keeps the cards, invoices and prices. authmk keeps a copy
-of each subscription so your code can check it without calling the
-provider.
+app. The provider keeps cards, invoices and prices. authmk keeps a copy of
+each subscription, so your code checks it without calling the provider.
 
 ## Setup
 
@@ -28,20 +27,20 @@ use Authmk,
 
 Then run `mix authmk.gen.migration` and `mix ecto.migrate`.
 
-A plan can also carry its prices, so authmk can tell what each
-subscription brings in: `amount` (the monthly price of `id`),
-`annual_amount` (the yearly price of `annual_id`) and `currency` (an ISO
-4217 code like `"usd"`). Amounts are whole numbers in the currency's minor
-unit, such as cents. They're optional, and they don't set what the
-provider charges: keep them in step with the prices there.
+A plan can also carry its prices, so authmk knows what each subscription
+brings in: `amount` (monthly price of `id`), `annual_amount` (yearly price
+of `annual_id`) and `currency` (an ISO 4217 code like `"usd"`). Amounts are
+whole numbers in the currency's minor unit, such as cents. They're optional.
+They don't set what the provider charges: keep them in step with the prices
+there.
 
 ```elixir
 [name: "pro", id: "price_pro_monthly", annual_id: "price_pro_yearly",
  amount: 2_000, annual_amount: 20_000, currency: "usd"]
 ```
 
-Webhook signatures are computed over the exact bytes the provider sent, so
-`Plug.Parsers` has to keep them. In a Phoenix endpoint, or a Plug router:
+Webhook signatures cover the exact bytes the provider sent, so
+`Plug.Parsers` must keep them. In a Phoenix endpoint, or a Plug router:
 
 ```elixir
 plug Plug.Parsers,
@@ -50,10 +49,9 @@ plug Plug.Parsers,
   body_reader: {Authmk.Plug.RawBody, :read_body, []}
 ```
 
-Without it, webhooks are answered with a 500 and a log line saying what's
-missing.
+Without it, webhooks get a 500 and a log line saying what's missing.
 
-Finally, point the provider's webhook at `<base URL>/billing/webhook` and
+Last, point the provider's webhook at `<base URL>/billing/webhook` and
 send it the subscription events. Each plugin's documentation lists them.
 
 ## Checking out
@@ -64,7 +62,7 @@ POST /auth/billing/checkout  {"plan": "pro", "annual": true, "success_url": "/we
 ```
 
 Send the browser to `url`. `success_url` and `cancel_url` must be relative
-paths or trusted origins. When the user has paid, the provider's webhook
+paths or trusted origins. Once the user pays, the provider's webhook
 creates the subscription in your database.
 
 For an organization, add `reference_id` with the organization's id. Only
@@ -73,7 +71,7 @@ its owners and admins may manage its billing, unless you pass
 
 `POST /auth/billing/portal` opens the provider's customer portal, where
 users change plans, update cards and see invoices. `POST /auth/billing/cancel`
-cancels at the end of the period, or now with `immediately: true`.
+cancels at period end, or now with `immediately: true`.
 `GET /auth/billing/subscriptions` lists them.
 
 ## Checking access
@@ -84,11 +82,10 @@ Authmk.Payments.plan(MyApp.Auth, {:organization, org.id})
 Authmk.Payments.active_subscription(MyApp.Auth, user.id)
 ```
 
-A user is named by their id and an organization by `{:organization, id}`.
+Name a user by their id and an organization by `{:organization, id}`.
 The two are never mixed up, even with integer ids. Only `active` and
-`trialing` subscriptions within their period grant access. A subscription
-that is `past_due`, `unpaid`, `paused`, `incomplete` or `canceled` grants
-nothing.
+`trialing` subscriptions within their period grant access. A `past_due`,
+`unpaid`, `paused`, `incomplete` or `canceled` subscription grants nothing.
 
 Commet and Autumn decide access themselves: `Authmk.Plugins.Commet.check/3`
 and `Authmk.Plugins.Autumn.check/4` ask them, and answer `false` when they
@@ -96,8 +93,8 @@ can't be reached.
 
 ## Managing subscriptions from your server
 
-An admin page or a back office can change plans, cancel and resume through
-the provider, by the subscription's id in your database. These functions
+An admin page or back office can change plans, cancel and resume through
+the provider. Pass the subscription's id in your database. These functions
 don't check who's calling: authorize the caller first.
 
 ```elixir
@@ -109,8 +106,8 @@ Authmk.Payments.resume(MyApp.Auth, subscription.id)                    # undo a 
 ```
 
 Each returns `{:ok, subscription}` as saved, or `{:error, %Authmk.Error{}}`.
-authmk asks the provider, then saves its answer the way it saves webhooks,
-so your lifecycle hooks run once for the change. Plan changes use the
+authmk asks the provider, then saves its answer the way it saves webhooks.
+So your lifecycle hooks run once for the change. Plan changes use the
 provider's proration rules. Some providers schedule a downgrade for the
 end of the period. Until then the subscription keeps its plan, and the
 webhook reports the change when it happens. A canceled subscription can't
@@ -154,7 +151,7 @@ and balances itself: its webhooks are verified and handed to your
 `on_event`, and Autumn decides the rest.
 
 - **Webhooks are verified, then re-read.** A webhook must carry a valid
-  signature, and it is refused when it's more than 5 minutes old (for
+  signature. It is refused when it's more than 5 minutes old (for
   providers that sign a timestamp). Even then authmk only takes the
   subscription's id from it, and reads the subscription from the
   provider's API. A replayed, reordered or tampered payload can't change
@@ -178,5 +175,5 @@ and balances itself: its webhooks are verified and handed to your
 
 The plugin's options take `on_subscription_created`, `on_subscription_updated`,
 `on_subscription_canceled`, `on_trial_started` and `on_trial_ended`. Each
-is a `fn subscription, ctx -> ... end`, and it runs once per change, as
-the change is saved.
+is a `fn subscription, ctx -> ... end`. It runs once per change, as the
+change is saved.

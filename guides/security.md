@@ -1,50 +1,51 @@
 # Security
 
-authmk protects your users with safe defaults. A few things only your app
-can decide: its secret, the origins it trusts, where the client's IP comes
-from, and which extra defenses it wants. This guide covers both.
+authmk protects your users with safe defaults. Only your app can decide a
+few things: its secret, its trusted origins, where the client's IP comes
+from, and which extra defenses it wants.
 
 ## What you get by default
 
-  * Passwords are hashed with Argon2id (`Authmk.Password.Argon2`). Sign-in
+  * Passwords hashed with Argon2id (`Authmk.Password.Argon2`). Sign-in
     with an unknown email spends the same time as a wrong password, so
     response times don't reveal who has an account.
-  * Session and verification tokens are stored as SHA-256 hashes
-    (`Authmk.Token`), and one-time codes encrypted with your secret
+  * Session and verification tokens stored as SHA-256 hashes
+    (`Authmk.Token`). One-time codes encrypted with your secret
     (`Authmk.OTP`). A database leak doesn't give anyone a usable token.
-  * Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS.
+  * Session cookies: `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS.
     See [Cookies across domains](cookies-and-domains.md).
-  * State-changing requests from untrusted origins are refused, and
-    redirects only go to relative paths or trusted origins.
-  * Every endpoint is rate limited per client IP, and sign-in and sign-up
-    more strictly.
+  * State-changing requests from untrusted origins are refused. Redirects
+    only go to relative paths or trusted origins.
+  * Every endpoint rate limited per client IP; sign-in and sign-up more
+    strictly.
   * Outbound requests (OAuth providers, captchas, Have I Been Pwned) never
     follow redirects and time out after 10 seconds (`Authmk.OAuth.HTTP`).
     Requests to URLs someone else chose (client metadata documents, a
     client's `jwks_uri` and `backchannel_logout_uri`, SSO providers
-    registered at runtime) only go over HTTPS to public addresses, checked
-    when connecting, so DNS rebinding can't reach your private network.
+    registered at runtime) only go over HTTPS to public addresses. authmk
+    checks the address when connecting, so DNS rebinding can't reach your
+    private network.
 
 ## Secrets
 
-authmk signs and encrypts cookies, tokens and background jobs with one
-secret. It refuses to start without one, or with one shorter than 32
-characters, and warns when it looks low-entropy. Generate one with:
+One secret signs and encrypts cookies, tokens and background jobs. authmk
+refuses to start without one, or with one shorter than 32 characters. It
+warns when the secret looks low-entropy. Generate one:
 
 ```sh
 mix authmk.gen.secret
 ```
 
-and set it as `AUTHMK_SECRET`. To rotate it without signing everyone out,
-use versioned secrets, newest first, in `AUTHMK_SECRETS`:
+Set it as `AUTHMK_SECRET`. To rotate it without signing everyone out, use
+versioned secrets, newest first, in `AUTHMK_SECRETS`:
 
 ```sh
 AUTHMK_SECRETS="2:new-secret,1:old-secret"
 ```
 
 New data uses version 2. Data made with version 1 stays readable until you
-remove it. In config, the same is `secret: "..."` or
-`secrets: [{2, "new"}, {1, "old"}]`; config wins over the environment. See
+remove it. Same in config: `secret: "..."` or
+`secrets: [{2, "new"}, {1, "old"}]`. Config wins over the environment. See
 `Authmk.Secrets`, and [Deployment](deployment.md) for production setup.
 
 ## Trusted origins and CSRF
@@ -83,17 +84,17 @@ def dynamic_trusted_origins(_ctx), do: MyApp.Tenants.custom_domains()
 ```
 
 See `Authmk.Origin` for every pattern. `advanced: [disable_origin_check: true]`
-turns the check off. Don't, unless something else protects you from CSRF.
-Browser apps on other origins also need CORS; see
+turns the check off. Don't turn it off unless something else protects you
+from CSRF. Browser apps on other origins also need CORS; see
 [SPAs, desktop and mobile apps](api-clients.md).
 
 ## Rate limiting
 
-Each client IP gets a fixed window per endpoint path. The defaults: at most
+Each client IP gets a fixed window per endpoint path. Defaults: at most
 100 requests per 10 seconds, and 3 per 10 seconds on sign-in, sign-up,
 password reset and change. Plugins set their own, like the magic link's 5
-per minute. Over the limit, the answer is `rate_limited` (429) with a
-`Retry-After` header. IPv6 clients are grouped by their /64 prefix.
+per minute. Over the limit: `rate_limited` (429) with a `Retry-After`
+header. IPv6 clients are grouped by their /64 prefix.
 
 ```elixir
 rate_limit: [
@@ -117,7 +118,7 @@ them between nodes, pick a `storage:`:
   * `:secondary_storage`: your `secondary_storage`, like
     `{Authmk.Storage.Redis, conn: MyApp.Redix}` for Redis or Valkey.
   * `:database`: a `rate_limits` table, with the
-    `Authmk.Plugins.DatabaseRateLimit` plugin. It costs a few queries per
+    `Authmk.Plugins.DatabaseRateLimit` plugin. Costs a few queries per
     request, so prefer Redis under heavy traffic.
 
 ### The client's IP
@@ -134,7 +135,7 @@ pick its own IP and dodge every limit. See [Deployment](deployment.md#behind-a-p
 ## Captcha
 
 `Authmk.Plugins.Captcha` puts a captcha in front of the endpoints bots like.
-It supports Cloudflare Turnstile (`:turnstile`), Google reCAPTCHA v2 and v3
+Supports Cloudflare Turnstile (`:turnstile`), Google reCAPTCHA v2 and v3
 (`:recaptcha`), hCaptcha (`:hcaptcha`) and CaptchaFox (`:captchafox`).
 
 ```elixir
@@ -143,16 +144,16 @@ It supports Cloudflare Turnstile (`:turnstile`), Google reCAPTCHA v2 and v3
  secret_key: System.fetch_env!("TURNSTILE_SECRET")}
 ```
 
-The client sends the widget's token in the `x-captcha-response` header, or
-a plain HTML form sends it in the field the widget adds
+The client sends the widget's token in the `x-captcha-response` header. A
+plain HTML form sends it in the field the widget adds
 (`cf-turnstile-response`, `g-recaptcha-response`, `h-captcha-response`,
-`cf-captcha-response`) or as `captcha_response`. By
-default `sign_up_email`, `sign_in_email` and `request_password_reset` need
-one; `endpoints:` takes other endpoint names. For reCAPTCHA v3,
-`min_score:` (default `0.5`) is the lowest score let through. hCaptcha and
-CaptchaFox also check `site_key:` when you give it. `provider`,
-`secret_key` and `site_key` also take a function of the context, for a
-captcha per tenant; a `nil` secret means no captcha for that request.
+`cf-captcha-response`) or as `captcha_response`. By default `sign_up_email`,
+`sign_in_email` and `request_password_reset` need one; `endpoints:` takes
+other endpoint names. For reCAPTCHA v3, `min_score:` (default `0.5`) is the
+lowest score let through. hCaptcha and CaptchaFox also check `site_key:`
+when you give it. `provider`, `secret_key` and `site_key` also take a
+function of the context, for a captcha per tenant. A `nil` secret means no
+captcha for that request.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -166,8 +167,8 @@ and neither do people.
 ## The Security plugin
 
 `Authmk.Plugins.Security` adds defenses against account attacks. Only
-credential-stuffing blocking and disposable-email refusal are on by default;
-the rest you turn on by option:
+credential-stuffing blocking and disposable-email refusal are on by default.
+Turn the rest on by option:
 
 ```elixir
 {Authmk.Plugins.Security,
@@ -229,9 +230,9 @@ providers, never tokens, codes or passwords.
  destinations: [&MyApp.Audit.ship/1]}
 ```
 
-Users read their own events at `GET /auth/audit-log/list`; those allowed by
+Users read their own events at `GET /auth/audit-log/list`. Those allowed by
 `can_view_all` read everyone's at `GET /auth/audit-log/list-all`. From
-server code, use `list_events/2`, and record your own events with `log/3`:
+server code, use `list_events/2`. Record your own events with `log/3`:
 
 ```elixir
 Authmk.Plugins.AuditLog.log(MyApp.Auth, "report.exported",
@@ -241,8 +242,8 @@ Authmk.Plugins.AuditLog.log(MyApp.Auth, "report.exported",
 ```
 
 With `tenants: true`, each event keeps the request's tenant (a `tenant`
-column: run `mix authmk.gen.migration`), the endpoints list only the
-request's tenant's events, and `list_events/2` and `log/3` take `tenant:`.
+column: run `mix authmk.gen.migration`). The endpoints list only the
+request's tenant's events. `list_events/2` and `log/3` take `tenant:`.
 
 Events older than `retention_days` (default 90; `nil` keeps them forever)
 are deleted at most once an hour, or when you call `prune/1`. A failing
@@ -256,7 +257,7 @@ token requests to OAuth providers, failing audit destinations or
 leave out secrets, tokens, codes and passwords.
 
 Every message authmk logs, the billing, SSO and plugin ones included, goes
-through `Authmk.Log` and carries `domain: [:authmk]`, so standard Logger
+through `Authmk.Log` and carries `domain: [:authmk]`. Standard Logger
 filters can silence or route them all:
 
 ```elixir
@@ -283,7 +284,7 @@ module.
 | `[:authmk, :security, :event]` | `type`, `ip`, `user_id`, `details` |
 | `[:authmk, :audit_log, :event]` | `event`, the recorded event as a map |
 
-For example, to count failed requests per endpoint:
+To count failed requests per endpoint:
 
 ```elixir
 :telemetry.attach("auth-errors", [:authmk, :endpoint, :stop], &MyApp.Metrics.auth_stop/4, nil)
@@ -293,8 +294,8 @@ def auth_stop(_event, %{duration: duration}, %{endpoint: endpoint, result: resul
 end
 ```
 
-To turn them into OpenTelemetry spans, add `opentelemetry_api` and
-`opentelemetry_telemetry` to your deps and call `Authmk.OpenTelemetry.setup/0`
+For OpenTelemetry spans, add `opentelemetry_api` and
+`opentelemetry_telemetry` to your deps. Call `Authmk.OpenTelemetry.setup/0`
 once when your app starts. Each request becomes an `authmk <endpoint>` span,
 with an `authmk.store <model> <operation>` span for each database call.
 

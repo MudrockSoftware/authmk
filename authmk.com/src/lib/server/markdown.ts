@@ -48,10 +48,13 @@ function createSlugger(): (text: string) => string {
 
 /** Where a link in a repository file should go on the site. */
 function siteHref(href: string, file: string): string {
-  if (/^[a-z]+:/i.test(href) || href.startsWith("#") || href.startsWith("//")) return href;
+  if (/^[a-z]+:/i.test(href) || href.startsWith("#") || href.startsWith("//"))
+    return href;
 
   const [path, anchor] = href.split("#", 2);
-  const target = posix.normalize(posix.join(posix.dirname(file), path)) + (path.endsWith("/") ? "/" : "");
+  const target =
+    posix.normalize(posix.join(posix.dirname(file), path)) +
+    (path.endsWith("/") ? "/" : "");
   const doc = docSources.find((source) => source.file === target);
   const base = doc ? `/${docPath(doc.slug)}` : githubUrl(target);
   return anchor ? `${base}#${anchor}` : base;
@@ -77,7 +80,11 @@ function sectionsOf(tokens: Token[], title: string): Section[] {
   const sections: Section[] = [{ id: "", heading: title, text: "" }];
   for (const token of tokens) {
     if (token.type === "heading" && token.depth >= 2 && token.depth <= 3) {
-      sections.push({ id: (token as IdentifiedHeading).id ?? "", heading: headingText(token as Tokens.Heading), text: "" });
+      sections.push({
+        id: (token as IdentifiedHeading).id ?? "",
+        heading: headingText(token as Tokens.Heading),
+        text: "",
+      });
     } else if (token.type !== "heading" && token.type !== "space") {
       const section = sections[sections.length - 1];
       section.text = `${section.text} ${plainText(token.raw)}`.trim();
@@ -92,11 +99,17 @@ export function renderMarkdown(source: string, file: string): RenderedMarkdown {
   const lexed = marked.lexer(source);
 
   // The page shows the title itself, from the first heading.
-  const titleIndex = lexed.findIndex((token) => token.type === "heading" && token.depth === 1);
-  const title = titleIndex === -1 ? "" : headingText(lexed[titleIndex] as Tokens.Heading);
+  const titleIndex = lexed.findIndex(
+    (token) => token.type === "heading" && token.depth === 1,
+  );
+  const title =
+    titleIndex === -1 ? "" : headingText(lexed[titleIndex] as Tokens.Heading);
   // The README links to this site; on this site, that line has no use.
-  const isSiteLink = (token: Token) => token.type === "paragraph" && token.raw.trim() === `Website: <${site.url}>`;
-  const kept = lexed.filter((token, index) => index !== titleIndex && !isSiteLink(token));
+  const isSiteLink = (token: Token) =>
+    token.type === "paragraph" && token.raw.trim() === `Website: <${site.url}>`;
+  const kept = lexed.filter(
+    (token, index) => index !== titleIndex && !isSiteLink(token),
+  );
   const tokens = Object.assign(kept, { links: lexed.links });
 
   const headings: Heading[] = [];
@@ -104,7 +117,12 @@ export function renderMarkdown(source: string, file: string): RenderedMarkdown {
     if (token.type === "heading") {
       const heading = token as IdentifiedHeading;
       heading.id = slug(headingText(heading));
-      if (heading.depth <= 3) headings.push({ depth: heading.depth, id: heading.id, text: headingText(heading) });
+      if (heading.depth <= 3)
+        headings.push({
+          depth: heading.depth,
+          id: heading.id,
+          text: headingText(heading),
+        });
     }
   }
 
@@ -123,15 +141,17 @@ export function renderMarkdown(source: string, file: string): RenderedMarkdown {
         const display = text.replace(/^[ct]:/, "");
         const url = referenceUrl(text);
         const code = `<code>${escapeHtml(display)}</code>`;
-        return url ? `<a href="${escapeHtml(url)}" rel="external">${code}</a>` : code;
+        return url
+          ? `<a href="${escapeHtml(url)}" rel="external">${code}</a>`
+          : code;
       },
       link({ href, title, tokens: children }) {
         const target = siteHref(href, file);
         const external = /^https?:/.test(target) ? ' rel="external"' : "";
         const titleAttribute = title ? ` title="${escapeHtml(title)}"` : "";
         return `<a href="${escapeHtml(target)}"${titleAttribute}${external}>${this.parser.parseInline(children)}</a>`;
-      }
-    }
+      },
+    },
   });
 
   // Wide tables scroll inside the page instead of widening it.
@@ -144,6 +164,6 @@ export function renderMarkdown(source: string, file: string): RenderedMarkdown {
     title,
     html,
     headings,
-    sections: sectionsOf(tokens, title)
+    sections: sectionsOf(tokens, title),
   };
 }

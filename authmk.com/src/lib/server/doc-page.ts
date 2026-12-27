@@ -8,7 +8,8 @@ export function loadDocPage(slug: string) {
   const position = docs.findIndex((doc) => doc.slug === slug);
   if (position === -1) error(404, "Page not found");
   const doc = docs[position];
-  const link = (other: (typeof docs)[number] | undefined) => (other ? { title: other.title, path: other.path } : null);
+  const link = (other: (typeof docs)[number] | undefined) =>
+    other ? { title: other.title, path: other.path } : null;
 
   return {
     title: doc.title,

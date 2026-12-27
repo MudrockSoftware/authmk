@@ -3,7 +3,14 @@
 
 import { createHighlighter } from "shiki";
 
-const languages = ["elixir", "html", "http", "javascript", "json", "shellscript"] as const;
+const languages = [
+  "elixir",
+  "html",
+  "http",
+  "javascript",
+  "json",
+  "shellscript",
+] as const;
 
 // Names used in the docs' code fences, for languages Shiki knows by another name.
 const aliases: Record<string, (typeof languages)[number]> = {
@@ -11,12 +18,12 @@ const aliases: Record<string, (typeof languages)[number]> = {
   js: "javascript",
   sh: "shellscript",
   bash: "shellscript",
-  shell: "shellscript"
+  shell: "shellscript",
 };
 
 const highlighter = await createHighlighter({
   themes: ["github-light", "github-dark"],
-  langs: [...languages]
+  langs: [...languages],
 });
 
 function language(name: string | undefined): string {
@@ -30,6 +37,6 @@ export function highlight(code: string, lang?: string): string {
   return highlighter.codeToHtml(code, {
     lang: language(lang),
     themes: { light: "github-light", dark: "github-dark" },
-    defaultColor: false
+    defaultColor: false,
   });
 }

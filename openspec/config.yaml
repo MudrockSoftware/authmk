@@ -1,0 +1,45 @@
+schema: spec-driven
+
+context: |
+  authmk: plugin-based auth framework for Elixir. It protects other people's users.
+  Security and stability first, performance second, backed by a measurement.
+  Project rules are in openspec/specs/. AGENTS.md is the index.
+  Write every artifact with the caveman skill: every fact stays, filler goes.
+  Never write "Unreleased". Never choose a version number.
+  Every feature and bug fix ships with tests.
+
+rules:
+  tasks:
+    - End with the gates in the agent-workflow spec (mix lint, mix coverage, example app tests).
+    - Include wiring the feature into both example apps, with tests.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

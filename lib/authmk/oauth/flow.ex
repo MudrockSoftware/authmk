@@ -13,12 +13,16 @@ defmodule Authmk.OAuth.Flow do
   (the OAuth proxy sends callbacks to production).
   """
   @spec redirect_uri(Context.t(), Provider.t()) :: String.t()
-  def redirect_uri(%Context{} = ctx, %Provider{} = provider) do
-    base_url = ctx.private[:oauth_redirect_base_url] || ctx.base_url
+  def redirect_uri(%Context{} = ctx, %Provider{} = provider),
+    do: provider.options[:redirect_uri] || callback_url(ctx, "/callback/#{provider.id}")
 
-    provider.options[:redirect_uri] ||
-      URL.endpoint(%{ctx | base_url: base_url}, "/callback/#{provider.id}")
-  end
+  # The plugin's base URL wins over `endpoint_base_url`: that one says where
+  # this deployment's endpoints are, not production's.
+  defp callback_url(%Context{private: %{oauth_redirect_base_url: base_url}} = ctx, path)
+       when is_binary(base_url),
+       do: base_url <> ctx.config.base_path <> path
+
+  defp callback_url(ctx, path), do: URL.endpoint(ctx, path)
 
   @doc """
   The URL to send the user to. `state` comes from `Authmk.OAuth.State.start/2`.

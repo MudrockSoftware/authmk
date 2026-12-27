@@ -2,8 +2,8 @@
 
 ## Secrets
 
-authmk reads `AUTHMK_SECRET` at startup and refuses to start without one, or
-with one shorter than 32 characters. Generate it with:
+authmk reads `AUTHMK_SECRET` at startup. It refuses to start without one, or
+with one shorter than 32 characters. Generate it:
 
 ```sh
 mix authmk.gen.secret
@@ -16,7 +16,7 @@ To rotate it without signing everyone out, switch to versioned secrets in
 AUTHMK_SECRETS="2:new-secret,1:old-secret"
 ```
 
-New cookies and tokens use version 2; ones made with version 1 keep working
+New cookies and tokens use version 2. Ones made with version 1 keep working
 until you remove it. Changing `AUTHMK_SECRET` without this signs everyone out.
 
 ## Base URL
@@ -26,10 +26,17 @@ public URL, like `https://example.com`. authmk builds email links from it and
 trusts it as an origin. For several domains or preview deployments, use an
 allow list instead (see `Authmk.BaseURL`).
 
-An app that serves authmk under a different path per tenant (like
-`/orgs/acme/auth`) sets `endpoint_base_url: &MyApp.Auth.endpoint_base_url/1`,
-a function of the context that returns that URL, so links in emails open in
-the tenant they were asked for.
+To serve authmk under a different path per tenant (like
+`/orgs/acme/auth`), set `endpoint_base_url: &MyApp.Auth.endpoint_base_url/1`,
+a function of the context that returns that URL. Every endpoint URL authmk
+builds then starts there:
+
+- Links in emails (verification, password reset, magic links).
+- Social and SSO redirect URIs, SAML ACS and metadata URLs. Register each
+  tenant's redirect URI with the provider.
+- The JWKS URL and the OAuth provider's endpoints in discovery. The
+  provider's issuer does not follow: set its `issuer` option.
+- SCIM locations and the error page.
 
 ## Migrations in releases
 
@@ -63,7 +70,7 @@ header holds the client IP, so rate limits apply per client:
 config :my_app, MyApp.Auth, advanced: [ip_address_headers: ["x-forwarded-for"]]
 ```
 
-Only do this behind a proxy that sets the header; otherwise clients can set
+Only do this behind a proxy that sets the header. Otherwise clients can set
 it and dodge rate limits. Proxies append to `x-forwarded-for`, so authmk reads
 it from the right: the first public address it finds is the client's, and
 private addresses (your own proxies) are skipped. If your clients reach you
@@ -73,7 +80,7 @@ over a private network, use a header your proxy overwrites instead, such as
 ## Small machines
 
 A Phoenix app with authmk runs on one CPU and 256 MB of memory, when its
-release loads code as it is needed. Two things take the memory:
+release loads code as needed. Two things take the memory:
 
 - **Loaded code.** A release loads every module of every dependency when it
   starts. A new Phoenix app without authmk idles at about 155 MB that way;
@@ -85,7 +92,7 @@ release loads code as it is needed. Two things take the memory:
   turn. The peak is 64 MB per core, however many people sign in at once.
 
 Together that leaves a default release too little room. Make the release
-load each module when it is first used, in `rel/env.sh.eex`
+load each module on first use, in `rel/env.sh.eex`
 (`mix release.init` creates it):
 
 ```sh
@@ -123,7 +130,7 @@ On a machine this size, also check:
 
 ## Several nodes
 
-Rate limits are kept in memory by default, so each node counts separately.
+Rate limits live in memory by default, so each node counts separately.
 To share them, and to keep sessions out of the database, use Redis or Valkey:
 
 ```elixir

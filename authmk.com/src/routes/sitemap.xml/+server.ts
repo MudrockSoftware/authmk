@@ -5,7 +5,11 @@ export const prerender = true;
 
 export function GET() {
   const paths = ["", "examples", ...docs.map((doc) => doc.path)];
-  const urls = paths.map((path) => `  <url><loc>${new URL(path, `${site.url}/`).href}</loc></url>`).join("\n");
+  const urls = paths
+    .map(
+      (path) => `  <url><loc>${new URL(path, `${site.url}/`).href}</loc></url>`,
+    )
+    .join("\n");
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls}

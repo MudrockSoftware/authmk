@@ -2,7 +2,7 @@
 
 - **Language**: TypeScript
 - **Package Manager**: bun
-- **Add-ons**: eslint, tailwindcss, sveltekit-adapter, mdsvex, ai-tools
+- **Add-ons**: tailwindcss, sveltekit-adapter, mdsvex, ai-tools
 
 ---
 

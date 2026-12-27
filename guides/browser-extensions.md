@@ -2,7 +2,7 @@
 
 An extension talks to authmk from its own origin,
 `chrome-extension://<extension id>` (or `moz-extension://<uuid>` in
-Firefox), so authmk needs to trust it, and the extension needs somewhere to
+Firefox). So authmk needs to trust it, and the extension needs somewhere to
 keep the session.
 
 ## Trust the extension
@@ -12,14 +12,14 @@ config :my_app, MyApp.Auth,
   trusted_origins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop"]
 ```
 
-Without this, its sign-in requests are refused: they carry the extension's
-`Origin`. Use the published extension's ID, which stays the same across
-installs; development builds get their own.
+Without this, authmk refuses the extension's sign-in requests: they carry
+its `Origin`. Use the published extension's ID: it stays the same across
+installs. Development builds get their own.
 
 ## Keep a bearer token
 
-Extensions can't count on cookies: whether the browser sends them from an
-extension depends on the browser, its version and the user's settings. Use
+Extensions can't count on cookies. Whether the browser sends them depends
+on the browser, its version and the user's settings. Use
 `Authmk.Plugins.Bearer`, and keep the token in `chrome.storage.session`
 (cleared when the browser closes) or `chrome.storage.local`:
 
@@ -34,7 +34,7 @@ await chrome.storage.session.set({token})
 ```
 
 Give the extension `host_permissions` for your app's origin, so it can read
-the header; then send the token on every call:
+the header. Then send the token on every call:
 
 ```js
 fetch(url, {headers: {authorization: `Bearer ${token}`}})

@@ -1,14 +1,14 @@
 # SPAs, desktop and mobile apps
 
 Every authmk endpoint takes and answers JSON, so any client can use it.
-What differs is how the client holds the session, and which origin it calls
+What differs: how the client holds the session, and which origin it calls
 from.
 
 ## Single-page apps
 
 On the same site as authmk (or behind a proxy that makes it so, see
 [Cookies across domains](cookies-and-domains.md)), an SPA needs nothing
-special: `fetch("/auth/sign-in/email", {method: "POST", ...})` sets the
+special. `fetch("/auth/sign-in/email", {method: "POST", ...})` sets the
 `HttpOnly` cookie, and later requests carry it.
 
 On another origin, the browser lets the app *send* requests to authmk, but
@@ -26,10 +26,10 @@ await fetch("https://api.example.com/auth/get-session", {credentials: "include"}
 ```
 
 Answers to trusted origins carry `Access-Control-Allow-Origin: <that
-origin>` and `Access-Control-Allow-Credentials: true`; other origins get no
-CORS headers at all, so they can't read anything, and their changes are
-refused as before. Cookies across sites still face the browsers' third-party
-cookie rules: prefer one site, or bearer tokens.
+origin>` and `Access-Control-Allow-Credentials: true`. Other origins get no
+CORS headers, so they can't read anything. Their changes are refused as
+before. Cookies across sites still face browsers' third-party cookie rules:
+prefer one site, or bearer tokens.
 
 ## Desktop apps
 
@@ -65,10 +65,10 @@ use Authmk,
   ]
 ```
 
-1. The app opens the sign-in with `callback_url: "myapp://signed-in"`.
-2. After signing in, the browser goes to `myapp://signed-in?token=<one-time token>`.
-3. The app posts the token to `/one-time-token/verify` and gets a bearer
-   token of its own.
+1. App opens the sign-in with `callback_url: "myapp://signed-in"`.
+2. After sign-in, browser goes to `myapp://signed-in?token=<one-time token>`.
+3. App posts the token to `/one-time-token/verify` and gets its own bearer
+   token.
 
 The one-time token works once and expires in three minutes, because another
 app could register the same custom scheme. Where you can, use verified app

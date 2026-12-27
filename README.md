@@ -2,16 +2,16 @@
 
 Website: <https://authmk.com>
 
-> **Status: 1.2** The public API, plugin API, endpoints and error codes are
+> **Status: 1.2** Public API, plugin API, endpoints and error codes are
 > stable: see the [stability guide](guides/stability.md).
 
 ## Why
 
 Elixir has good building blocks for authentication: `phx.gen.auth`, Ueberauth,
-Guardian, Assent, and Ash Authentication if you use Ash. What it doesn't have is
-a framework where a plugin can add database tables, routes and lifecycle hooks
-in one place, the way Better Auth does for TypeScript. Authmk aims to bring that
-model to Phoenix and Ecto.
+Guardian, Assent, and Ash Authentication if you use Ash. It has no framework
+where a plugin adds database tables, routes and lifecycle hooks in one place,
+as Better Auth does for TypeScript. Authmk aims to bring that model to
+Phoenix and Ecto.
 
 ## Getting started
 
@@ -69,22 +69,22 @@ model to Phoenix and Ecto.
    ```
 
 In Phoenix, `Authmk.Phoenix.Router` mounts authmk and LiveView sessions
-(`authmk_live_session`, with `Authmk.LiveView`'s hooks), and
-`Authmk.Components` gives sign-in, sign-up, password reset, two-factor,
-passkey and account-settings components that work without JavaScript. See
-the [Phoenix and LiveView guide](guides/phoenix-and-liveview.md); SPAs,
-desktop and mobile apps are in [this guide](guides/api-clients.md), and
-moving from `phx.gen.auth`, Pow or Ash Authentication in the migration
-guides. Users from other systems come over with their ids, password
-hashes (Bcrypt, PBKDF2) and authenticator apps through `Authmk.Import`.
+(`authmk_live_session`, with `Authmk.LiveView`'s hooks). `Authmk.Components`
+gives sign-in, sign-up, password reset, two-factor, passkey and
+account-settings components that work without JavaScript. See the
+[Phoenix and LiveView guide](guides/phoenix-and-liveview.md). SPAs, desktop
+and mobile apps are in [this guide](guides/api-clients.md). Moving from
+`phx.gen.auth`, Pow or Ash Authentication is in the migration guides.
+`Authmk.Import` brings users from other systems with their ids, password
+hashes (Bcrypt, PBKDF2) and authenticator apps.
 
 Clients then call `POST /auth/sign-up/email`, `POST /auth/sign-in/email`,
-`GET /auth/get-session` and so on. See `Authmk.Endpoints` and
-`Authmk.Plugins.EmailPassword` for every endpoint. Working Plug and Phoenix
+`GET /auth/get-session` and so on. `Authmk.Endpoints` and
+`Authmk.Plugins.EmailPassword` list every endpoint. Working Plug and Phoenix
 apps are in [`examples/`](https://github.com/MudrockSoftware/authmk/tree/main/examples).
 
-Social sign-in takes a line per provider, with 44 built in and any other
-OpenID Connect or OAuth 2.0 provider through `:generic`:
+Social sign-in takes a line per provider. 44 are built in, and `:generic`
+takes any other OpenID Connect or OAuth 2.0 provider:
 
 ```elixir
 config :my_app, MyApp.Auth,
@@ -129,21 +129,22 @@ logout. `Authmk.Plug.RequireAccessToken` protects your APIs with its tokens.
 
 For business customers, `Authmk.Plugins.SSO` signs organizations in with
 their own OpenID Connect or SAML 2.0 identity providers, with DNS domain
-verification and automatic provisioning (SAML is read with OTP's xmerl and
-public_key, refusing DTDs, unsigned and replayed assertions), and `Authmk.Plugins.SCIM` lets their directories
-(Okta, Entra ID, Google Workspace) provision and deprovision people and
-groups over SCIM 2.0.
+verification and automatic provisioning. SAML is read with OTP's xmerl and
+public_key, refusing DTDs, unsigned and replayed assertions.
+`Authmk.Plugins.SCIM` lets their directories (Okta, Entra ID, Google
+Workspace) provision and deprovision people and groups over SCIM 2.0.
 
 Authorization: `Authmk.AccessControl` defines roles and permissions, checked
 without a database call. `Authmk.Plugins.Admin` manages users (roles, bans,
-sessions, impersonation) with them, `Authmk.Plugins.Organization` adds
-organizations with members, invitations, teams and their own roles, and
+sessions, impersonation) with them. `Authmk.Plugins.Organization` adds
+organizations with members, invitations, teams and their own roles.
 `Authmk.Plugins.APIKey` issues hashed API keys with permissions, usage
-limits and rate limits, and `Authmk.Plugins.ServiceAccount` gives programs
+limits and rate limits. `Authmk.Plugins.ServiceAccount` gives programs
 their own identities (with roles, expiry and IP allow-lists), seen by your
 plugs as `current_principal`. `Authmk.Plugins.Gate` answers "may this user
 do this on this record?" from app roles, organization roles, team roles and
-roles inside teams, with defaults in code that each organization may adjust.
+roles inside teams. Defaults are in code, and each organization may adjust
+them.
 
 Sessions and security, also plugins:
 
@@ -177,24 +178,24 @@ Payments, also plugins (one payment provider per app):
 
 They share one set of endpoints (`/billing/checkout`, `/billing/portal`,
 `/billing/subscriptions`, `/billing/cancel`, `/billing/webhook`) and tables.
-Webhooks are checked against the provider's signature, and each
-subscription is then read again from the provider's API. A user or
-organization gets one trial and one subscription at a time. Your code asks
+Authmk checks webhooks against the provider's signature, then reads each
+subscription again from the provider's API. A user or organization gets one
+trial and one subscription at a time. Your code asks
 `Authmk.Payments.allowed?(MyApp.Auth, user.id, :projects, 3)`. See the
 payments guide.
 
-An admin dashboard (it needs a licence key in production: see License below) mounts in any
-Plug or Phoenix router with one line,
-`forward "/admin/auth", Authmk.Dashboard, auth: MyApp.Auth`, to run your
-app's auth: analytics by date range and organization (active users,
-sign-ins and sign-ups by method, failed sign-ins, verification and
-two-factor adoption) with CSV exports; managing users (create, edit with
-your own fields, verify, set passwords and roles, ban, revoke sessions,
-unlink accounts, impersonate) and organizations (members, roles, teams,
-invitations); what each user can see and do, and why; earnings and
-subscriptions with a payment plugin; health checks of your senders,
-providers, certificates, storage and jobs; and your branding. Every change
-made there goes to the audit log. In Mudrock's light and dark themes.
+An admin dashboard mounts in any Plug or Phoenix router with one line:
+`forward "/admin/auth", Authmk.Dashboard, auth: MyApp.Auth`. It needs a
+licence key in production: see License below. Use it to run your app's auth.
+Analytics by date range and organization (active users, sign-ins and
+sign-ups by method, failed sign-ins, verification and two-factor adoption),
+with CSV exports. Managing users: create, edit with your own fields, verify,
+set passwords and roles, ban, revoke sessions, unlink accounts, impersonate.
+Managing organizations: members, roles, teams, invitations. What each user
+can see and do, and why. Earnings and subscriptions with a payment plugin.
+Health checks of your senders, providers, certificates, storage and jobs.
+Your branding. Every change made there goes to the audit log. In Mudrock's
+light and dark themes.
 
 With `Authmk.Dashboard.Branding`, the app's name, logo and colour are
 edited in the dashboard and used by authmk's pages and emails.
@@ -203,7 +204,7 @@ When a social, SSO or One Tap sign-in, or an OAuth authorization, fails
 with nowhere to send the user, authmk shows its own error page at
 `/auth/error` (themed, light and dark, with the error code and a way back,
 and your branding). Render your own template there with
-`errors: [page: {MyAppWeb.AuthErrorHTML, :page}]`, or pass
+`errors: [page: {MyAppWeb.AuthErrorHTML, :page}]`. Or pass
 `error_callback_url` (or set `errors: [error_url: ...]`) to send users to
 your own page instead.
 
@@ -211,9 +212,10 @@ your own page instead.
 `Authmk.SMS` is the behaviour for sending phone codes.
 
 In your app's tests, `Authmk.Testing` creates users and sessions and signs
-test conns in, and `Authmk.Testing.Inbox` catches the codes and links authmk
-sends. To test passkey and wallet sign-in in your own app, `Authmk.Testing.FakeAuthenticator`
-and `Authmk.Testing.FakeWallet` play the authenticator and the wallet.
+test conns in. `Authmk.Testing.Inbox` catches the codes and links authmk
+sends. For passkey and wallet sign-in tests,
+`Authmk.Testing.FakeAuthenticator` and `Authmk.Testing.FakeWallet` play the
+authenticator and the wallet.
 
 ## Design
 
@@ -251,9 +253,9 @@ end
 
 ### Schema declared in config
 
-As in Better Auth, the schema is declared in config. Core models, plugin
-models and your own settings are merged at compile time into one resolved
-schema. That schema drives the Ecto schemas, input validation and migrations.
+As in Better Auth, config declares the schema. Core models, plugin models
+and your own settings merge at compile time into one resolved schema. That
+schema drives the Ecto schemas, input validation and migrations.
 
 ```elixir
 use Authmk,
@@ -274,10 +276,10 @@ use Authmk,
 
 - **Table names:** an explicit `table:` wins; otherwise `table_prefix` plus the
   singular or plural model name.
-- **References:** these point at models, not tables, so renaming a table
+- **References:** point at models, not tables, so renaming a table
   updates every foreign key.
-- **Existing databases:** you can map authmk onto tables you already have, such
-  as `users` from `phx.gen.auth`, including renamed columns.
+- **Existing databases:** map authmk onto tables you already have, such as
+  `users` from `phx.gen.auth`, including renamed columns.
 
 Models the library owns (sessions, accounts, verifications and so on) are
 generated for you. Models you own, like the user, keep your own module and
@@ -298,8 +300,8 @@ end
 
 ### Migrations
 
-Migrations are generated from the resolved schema. Authmk compares it with a
-snapshot committed to your repo, similar to drizzle-kit, and writes normal
+Migrations come from the resolved schema. Authmk compares it with a
+snapshot committed to your repo, like drizzle-kit, and writes normal
 Ecto migrations:
 
 ```sh
@@ -322,26 +324,25 @@ mix igniter.upgrade authmk                # runs mix authmk.upgrade between vers
 
 ### Databases
 
-SQLite, PostgreSQL, MySQL and MariaDB are all supported through Ecto. Authmk follows
-whichever adapter your repo uses, and there is no default.
+SQLite, PostgreSQL, MySQL and MariaDB all work through Ecto. Authmk follows
+the adapter your repo uses. There is no default.
 
-To stay compatible with all of them, the schema only uses features they all
-share. That means no array columns, no `citext`, no partial indexes, no
-defaults computed by the database, and no defaults on `:text` or `:map` fields
-(MySQL rejects them). IDs are generated by the app, emails are
-normalized in code, and any field a plugin adds to an existing table must be
-nullable or have a default, because SQLite can't change an existing column.
+To work on all of them, the schema uses only features they all share: no
+array columns, no `citext`, no partial indexes, no defaults computed by the
+database, and no defaults on `:text` or `:map` fields (MySQL rejects them).
+The app generates IDs. Code normalizes emails. Any field a plugin adds to an
+existing table must be nullable or have a default, because SQLite can't
+change an existing column.
 
 ### Validation
 
-Input is validated with Ecto changesets built from the field specs. That
-means validation errors work with Phoenix forms (`to_form/1`) without any
-adapter code.
+Ecto changesets built from the field specs validate input. So validation
+errors work with Phoenix forms (`to_form/1`) without any adapter code.
 
 ### Language
 
 Authmk is English only. Errors carry a stable `code`, such as
-`:invalid_credentials`, so apps can show their own text if they want.
+`:invalid_credentials`, so apps can show their own text.
 
 ## Changelog
 

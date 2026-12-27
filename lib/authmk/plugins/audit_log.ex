@@ -386,8 +386,9 @@ defmodule Authmk.Plugins.AuditLog do
 
   @doc """
   Events, newest first. Filters: `:user_id`, `:organization_id`, `:event`;
-  `:limit` (at most 100) and `:offset`. With `tenants: true`, `:tenant`
-  (only that tenant's events; without it, only events without a tenant).
+  `:limit` (at most 100) and `:offset`. With `tenants: true`, `:tenant`:
+  one tenant's events, or `:all` for every tenant's. Without it, only
+  events without a tenant.
   """
   @spec list_events(module(), keyword()) :: %{events: [map()], total: non_neg_integer()}
   def list_events(auth, filters \\ []) do
@@ -421,6 +422,7 @@ defmodule Authmk.Plugins.AuditLog do
     base =
       cond do
         not Context.plugin_opts(ctx, __MODULE__)[:tenants] -> base
+        tenant == :all -> base
         is_nil(tenant) -> where(base, [e], is_nil(e.tenant))
         true -> where(base, [e], e.tenant == ^tenant)
       end

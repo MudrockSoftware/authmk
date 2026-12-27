@@ -21,13 +21,18 @@
   }
 
   function current(href: string): boolean {
-    return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
+    return (
+      page.url.pathname === href || page.url.pathname.startsWith(`${href}/`)
+    );
   }
 </script>
 
-<header class="border-base-300 bg-base-100/90 sticky top-0 z-40 border-b backdrop-blur-sm">
+<header
+  class="border-base-300 bg-base-100/90 sticky top-0 z-40 border-b backdrop-blur-sm"
+>
   <div class="site-container flex h-16 items-center gap-4">
-    <a href={resolve("/")} class="shrink-0" aria-label="authmk home"><Logo /></a>
+    <a href={resolve("/")} class="shrink-0" aria-label="authmk home"><Logo /></a
+    >
 
     <nav aria-label="Main" class="ms-2 hidden sm:block">
       <ul class="flex items-center gap-1">
@@ -35,7 +40,10 @@
           <li>
             <a
               href={link.href}
-              class={["btn btn-ghost btn-sm font-medium", current(link.href) && "text-primary"]}
+              class={[
+                "btn btn-ghost btn-sm font-medium",
+                current(link.href) && "text-primary",
+              ]}
               aria-current={ariaCurrent(link.href)}
             >
               {link.label}
@@ -43,7 +51,11 @@
           </li>
         {/each}
         <li>
-          <a href={site.hexdocs} rel="external" class="btn btn-ghost btn-sm font-medium">
+          <a
+            href={site.hexdocs}
+            rel="external"
+            class="btn btn-ghost btn-sm font-medium"
+          >
             API reference
             <ExternalLink class="size-3.5" aria-hidden="true" />
           </a>
@@ -70,7 +82,12 @@
         <SearchIcon class="size-4" aria-hidden="true" />
       </button>
       <ThemeToggle />
-      <a href={site.github} rel="external" class="btn btn-square btn-ghost btn-sm" aria-label="authmk on GitHub">
+      <a
+        href={site.github}
+        rel="external"
+        class="btn btn-square btn-ghost btn-sm"
+        aria-label="authmk on GitHub"
+      >
         <GithubIcon />
       </a>
     </div>
@@ -83,7 +100,10 @@
         <li>
           <a
             href={link.href}
-            class={["btn btn-ghost btn-sm font-medium", current(link.href) && "text-primary"]}
+            class={[
+              "btn btn-ghost btn-sm font-medium",
+              current(link.href) && "text-primary",
+            ]}
             aria-current={ariaCurrent(link.href)}
           >
             {link.label}
@@ -91,7 +111,11 @@
         </li>
       {/each}
       <li>
-        <a href={site.hexdocs} rel="external" class="btn btn-ghost btn-sm font-medium">API reference</a>
+        <a
+          href={site.hexdocs}
+          rel="external"
+          class="btn btn-ghost btn-sm font-medium">API reference</a
+        >
       </li>
     </ul>
   </nav>

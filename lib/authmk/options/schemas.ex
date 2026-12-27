@@ -66,7 +66,7 @@ defmodule Authmk.Options.Schemas do
                     endpoint_base_url: [
                       type: {:fun, 1},
                       doc:
-                        "`fn ctx -> url end`: where authmk's endpoints are for this request, for the links it builds (email verification, password reset, magic links, OAuth and SSO callbacks), like `\"https://example.com/orgs/acme/auth\"`. For apps that serve authmk under each tenant's own path. Defaults to `base_url` followed by `base_path`."
+                        "`fn ctx -> url end`: where authmk's endpoints are for this request, for every endpoint URL it builds (links in emails, social and SSO redirect URIs, SAML and SCIM URLs, the JWKS URL, the OAuth provider's endpoints, the error page), like `\"https://example.com/orgs/acme/auth\"`. For apps that serve authmk under each tenant's own path. The OAuth provider's issuer does not follow it: set `issuer`. Defaults to `base_url` followed by `base_path`."
                     ],
                     app_name: [type: :string, default: "authmk"],
                     social_providers: [

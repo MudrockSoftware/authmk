@@ -1,11 +1,11 @@
 # Migrating from phx.gen.auth
 
-authmk takes over your existing `users` table: user IDs stay the same, so
-every table that points at users keeps working, and passwords keep working
-because they're moved over as they are (bcrypt). Users sign in once more,
+authmk takes over your existing `users` table. User IDs stay the same, so
+every table that points at users keeps working. Passwords keep working
+because they move over as they are (bcrypt). Users sign in once more,
 since sessions don't carry over.
 
-This path is tested end to end in authmk's own suite
+authmk's own suite tests this path end to end
 (`test/authmk/migrating_test.exs`).
 
 ## 1. Configure authmk to match
@@ -45,7 +45,7 @@ end
 
 If you add fields to authmk's user model (`additional_fields`) or use
 plugins that add user columns (Admin, TwoFactor, Username...), add those
-columns here too: compare with the `users` entry in authmk's snapshot after
+columns here too. Compare with the `users` entry in authmk's snapshot after
 step 3.
 
 ## 3. Generate authmk's tables
@@ -124,7 +124,7 @@ See [Phoenix and LiveView](phoenix-and-liveview.md).
 ## 6. Clean up
 
 Once it runs in production: drop `users_tokens`, and the `hashed_password`
-and `confirmed_at` columns, in a migration of your own; delete `UserAuth`,
+and `confirmed_at` columns, in a migration of your own. Delete `UserAuth`,
 `UserToken` and the generated controllers and LiveViews.
 
 Emails stay as they are. On PostgreSQL, a `citext` email column keeps

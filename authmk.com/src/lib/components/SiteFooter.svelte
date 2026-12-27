@@ -4,19 +4,32 @@
   import Logo from "./Logo.svelte";
 
   const year = new Date().getFullYear();
-  const linkClass = "text-base-content/70 hover:text-base-content text-sm transition-colors";
+  const linkClass =
+    "text-base-content/70 hover:text-base-content text-sm transition-colors";
 
   const docsLinks = [
     { href: resolve("/docs"), label: "Overview" },
-    { href: resolve("/docs/[slug]", { slug: "email-password-and-sessions" }), label: "Email, password and sessions" },
-    { href: resolve("/docs/[slug]", { slug: "phoenix-and-liveview" }), label: "Phoenix and LiveView" },
+    {
+      href: resolve("/docs/[slug]", { slug: "email-password-and-sessions" }),
+      label: "Email, password and sessions",
+    },
+    {
+      href: resolve("/docs/[slug]", { slug: "phoenix-and-liveview" }),
+      label: "Phoenix and LiveView",
+    },
     { href: resolve("/docs/[slug]", { slug: "security" }), label: "Security" },
     { href: resolve("/examples"), label: "Example apps" },
   ];
 
   const projectLinks = [
-    { href: resolve("/docs/[slug]", { slug: "changelog" }), label: "Changelog" },
-    { href: resolve("/docs/[slug]", { slug: "security-policy" }), label: "Security policy" },
+    {
+      href: resolve("/docs/[slug]", { slug: "changelog" }),
+      label: "Changelog",
+    },
+    {
+      href: resolve("/docs/[slug]", { slug: "security-policy" }),
+      label: "Security policy",
+    },
   ];
 
   // Mudrock's own pages: authmk's maker, and where licence keys come from.
@@ -42,7 +55,9 @@
         <Logo />
         <p class="text-base-content/70 mt-4 max-w-sm text-sm">
           Authentication for Elixir, built from plugins. Made by
-          <a href={site.mudrock} rel="external" class="link link-hover">Mudrock Software</a>.
+          <a href={site.mudrock} rel="external" class="link link-hover"
+            >Mudrock Software</a
+          >.
         </p>
       </div>
       <div>
@@ -57,7 +72,11 @@
         <h2 class="text-sm font-semibold">Project</h2>
         <ul class="mt-4 space-y-2.5">
           {#each externalLinks as link (link.href)}
-            <li><a href={link.href} rel="external" class={linkClass}>{link.label}</a></li>
+            <li>
+              <a href={link.href} rel="external" class={linkClass}
+                >{link.label}</a
+              >
+            </li>
           {/each}
           {#each projectLinks as link (link.href)}
             <li><a href={link.href} class={linkClass}>{link.label}</a></li>
@@ -68,14 +87,25 @@
         <h2 class="text-sm font-semibold">Mudrock</h2>
         <ul class="mt-4 space-y-2.5">
           {#each mudrockLinks as link (link.href)}
-            <li><a href={link.href} rel="external" class={linkClass}>{link.label}</a></li>
+            <li>
+              <a href={link.href} rel="external" class={linkClass}
+                >{link.label}</a
+              >
+            </li>
           {/each}
         </ul>
       </div>
     </div>
 
-    <div class="border-base-300 text-base-content/70 mt-10 space-y-1 border-t pt-6 text-xs">
-      <p>© {year} <a href={site.mudrock} rel="external" class="link link-hover">{site.legalName}</a></p>
+    <div
+      class="border-base-300 text-base-content/70 mt-10 space-y-1 border-t pt-6 text-xs"
+    >
+      <p>
+        © {year}
+        <a href={site.mudrock} rel="external" class="link link-hover"
+          >{site.legalName}</a
+        >
+      </p>
       <p>
         authmk is MIT licensed. The admin dashboard needs a
         <a href={site.licence} rel="external" class="link">licence key</a> in production.

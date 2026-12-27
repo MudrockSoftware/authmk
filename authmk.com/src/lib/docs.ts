@@ -15,12 +15,15 @@ export type DocSource = {
 
 export type DocGroup = { title: string; docs: DocSource[] };
 
-const guide = (name: string): DocSource => ({ slug: name, file: `guides/${name}.md` });
+const guide = (name: string): DocSource => ({
+  slug: name,
+  file: `guides/${name}.md`,
+});
 
 export const docGroups: DocGroup[] = [
   {
     title: "Start here",
-    docs: [{ slug: "", file: "README.md", title: "Overview" }]
+    docs: [{ slug: "", file: "README.md", title: "Overview" }],
   },
   {
     title: "Guides",
@@ -36,24 +39,35 @@ export const docGroups: DocGroup[] = [
       "enterprise-sso-and-scim",
       "browser-extensions",
       "testing",
-      "writing-plugins"
-    ].map(guide)
+      "writing-plugins",
+    ].map(guide),
   },
   {
     title: "In production",
-    docs: ["security", "deployment", "cookies-and-domains", "performance", "stability", "errors"].map(guide)
+    docs: [
+      "security",
+      "deployment",
+      "cookies-and-domains",
+      "performance",
+      "stability",
+      "errors",
+    ].map(guide),
   },
   {
     title: "Migrating",
-    docs: ["migrating-from-phx-gen-auth", "migrating-from-pow", "migrating-from-ash-authentication"].map(guide)
+    docs: [
+      "migrating-from-phx-gen-auth",
+      "migrating-from-pow",
+      "migrating-from-ash-authentication",
+    ].map(guide),
   },
   {
     title: "Project",
     docs: [
       { slug: "changelog", file: "CHANGELOG.md" },
-      { slug: "security-policy", file: "SECURITY.md" }
-    ]
-  }
+      { slug: "security-policy", file: "SECURITY.md" },
+    ],
+  },
 ];
 
 export const docSources: DocSource[] = docGroups.flatMap((group) => group.docs);

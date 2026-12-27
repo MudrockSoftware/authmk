@@ -14,7 +14,10 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </svelte:head>
 
-<a href="#main" class="btn btn-primary btn-sm fixed start-4 top-2 z-50 -translate-y-20 focus:translate-y-0">
+<a
+  href="#main"
+  class="btn btn-primary btn-sm fixed start-4 top-2 z-50 -translate-y-20 focus:translate-y-0"
+>
   Skip to content
 </a>
 

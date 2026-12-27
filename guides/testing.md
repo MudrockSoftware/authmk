@@ -1,9 +1,9 @@
 # Testing
 
 Your app's tests can use authmk the way your users do: through its
-endpoints, with real sessions and real emails. authmk ships helpers for the
-parts that are slow or outside your app: signing a user in, catching codes
-and links, and playing passkeys, wallets and SAML identity providers.
+endpoints, with real sessions and real emails. Helpers cover the parts that
+are slow or outside your app: signing a user in, catching codes and links,
+and playing passkeys, wallets and SAML identity providers.
 
 The example apps test every feature this way. Their tests are the best
 reference: `examples/plug_app/test` (Plug.Test) and
@@ -11,7 +11,7 @@ reference: `examples/plug_app/test` (Plug.Test) and
 
 ## Test config
 
-A typical `config/test.exs`:
+Typical `config/test.exs`:
 
 ```elixir
 config :my_app, MyApp.Auth,
@@ -135,7 +135,7 @@ def send_email_code(message, ctx) do
 end
 ```
 
-Then, in the test that triggered it:
+In the test that triggered it:
 
 ```elixir
 %{otp: code} = Authmk.Testing.Inbox.receive!(to: "ada@example.com")
@@ -179,7 +179,7 @@ templates:
 Req.Test.stub(MyApp.Providers, &Plug.Conn.send_resp(&1, 200, ""))
 ```
 
-and tests that need more stub it again. A captcha that passes:
+Tests that need more stub it again. A captcha that passes:
 
 ```elixir
 Req.Test.stub(MyApp.Providers, &Req.Test.json(&1, %{"success" => true}))
@@ -256,14 +256,14 @@ start = post_json("/auth/sign-in/sso", %{email: "grace@globex.example", callback
 
 Post `params` as a form to `acs_url`, then follow the redirect with the
 cookies from `start`. `response/2` also takes `encrypt_for:` (your
-certificate) to send the assertion encrypted, and `build/1` makes
+certificate) to send the assertion encrypted. `build/1` makes
 identity-provider-initiated responses. `examples/plug_app/test/plug_app/sso_saml_test.exs`
 runs the whole flow, sign-out included.
 
 ## The Security plugin
 
-The Security plugin counts failed sign-ins per client IP, in memory, and
-its counters outlast a test. Many tests with wrong passwords from the same
+The Security plugin counts failed sign-ins per client IP, in memory. Its
+counters outlast a test. Many tests with wrong passwords from the same
 address can trip credential-stuffing blocking (`too_many_attempts`) in
 later tests. Give those tests their own address; `recycle/1` keeps it:
 
@@ -271,4 +271,4 @@ later tests. Give those tests their own address; `recycle/1` keeps it:
 conn = %{build_conn() | remote_ip: {10, 0, 0, 42}}
 ```
 
-The same goes for rate limits, if you leave them on to test one.
+Same for rate limits, if you leave them on to test one.

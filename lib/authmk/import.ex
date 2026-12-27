@@ -39,8 +39,9 @@ defmodule Authmk.Import do
     * `:password_hash` - a hash to keep as it is.
 
   Returns `{:ok, user}`, or `{:error, %Authmk.Error{}}`: `invalid_email`,
-  `user_already_exists`, `password_too_short`/`password_too_long`, or
-  `invalid_password_hash` for a hash no configured hasher handles.
+  `user_already_exists` (email or `:id` taken),
+  `password_too_short`/`password_too_long`, or `invalid_password_hash` for
+  a hash no configured hasher handles.
   """
   @spec user(module(), map() | keyword()) :: {:ok, struct()} | {:error, Error.t()}
   def user(auth, attrs) do
@@ -58,6 +59,7 @@ defmodule Authmk.Import do
 
     with :ok <- check(Email.valid?(email), Error.new(:invalid_email)),
          :ok <- check(is_nil(Store.get_by(ctx, :user, email: email)), user_exists()),
+         :ok <- check(is_nil(id) or is_nil(Store.get_by(ctx, :user, id: id)), user_exists()),
          {:ok, hash} <- password_hash(ctx, password, hash) do
       Store.transaction(ctx, fn -> insert_user(ctx, id, attrs, hash) end)
     end

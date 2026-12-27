@@ -186,5 +186,9 @@ defmodule Authmk.AuditLogTenantsTest do
              AuditLog.list_events(Auth, tenant: "acme", event: "report.exported").events
 
     assert AuditLog.list_events(Auth, event: "report.exported").events == []
+
+    # Server code can ask for every tenant's.
+    tenants = for event <- AuditLog.list_events(Auth, tenant: :all).events, do: event.tenant
+    assert "acme" in tenants and "globex" in tenants
   end
 end
