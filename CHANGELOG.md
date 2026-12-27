@@ -4,7 +4,7 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
-## Next
+## v1.3.0
 
 Options and functions for apps with several tenants, and for bringing users
 over from another system. Nothing changes for apps that don't use them,
