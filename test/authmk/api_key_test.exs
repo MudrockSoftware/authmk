@@ -435,11 +435,12 @@ defmodule Authmk.APIKeySecondaryStorageTest do
     test "#{inspect(auth)}: a rate limit per key", %{browser: browser, auth: auth} do
       {_browser, user} = sign_up(browser)
 
-      # A window so long the test can't cross into the next.
+      # The longest window an INT column holds (PostgreSQL, MySQL, MariaDB).
+      # Windows count from the Unix epoch: the next starts in 2038.
       limits = %{
         rate_limit_enabled: true,
         rate_limit_max: 2,
-        rate_limit_time_window: 10_000_000_000
+        rate_limit_time_window: 2_147_483_647
       }
 
       {key, _api_key} = create(auth, user, limits)

@@ -9,7 +9,7 @@ defmodule Authmk.Crypto do
   Output carries the secret version (`v2.`), so values made with an older
   secret still verify while it stays in the `secrets` list. Signing uses
   `Plug.Crypto.MessageVerifier` (HMAC-SHA256); encryption uses
-  `Plug.Crypto.MessageEncryptor` (AES-GCM).
+  `Plug.Crypto.MessageEncryptor` (XChaCha20-Poly1305).
   """
 
   alias Authmk.Config
