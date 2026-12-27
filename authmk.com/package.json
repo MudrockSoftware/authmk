@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json && bun check:ts",
-    "check:ts": "bun check --runExternalCode",
+    "check:ts": "bun exec 'bun check --no-script --runExternalCode --no-follow-imports vite.config.ts src/**/*.ts src/**/*.svelte'",
     "lint": "bun lint",
     "format": "bun fmt"
   },
