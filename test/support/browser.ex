@@ -6,7 +6,8 @@ defmodule Authmk.Test.Browser do
   import Plug.Conn, only: [put_req_header: 3, get_resp_header: 2]
 
   # `host` is the Host header, like "app.example.com" or "localhost:4000".
-  defstruct [:auth, :host, origin: "http://localhost:4000", cookies: %{}, headers: []]
+  # `remote_ip` is the address the connection comes from (127.0.0.1 if unset).
+  defstruct [:auth, :host, :remote_ip, origin: "http://localhost:4000", cookies: %{}, headers: []]
 
   def new(auth, opts \\ []), do: struct!(%__MODULE__{auth: auth}, opts)
 
@@ -25,6 +26,7 @@ defmodule Authmk.Test.Browser do
       |> put_headers(browser.headers)
       |> put_origin(method, browser.origin)
       |> put_host(browser.host)
+      |> put_remote_ip(browser.remote_ip)
 
     [_base | segments] = conn.path_info
     conn = Plug.forward(conn, segments, browser.auth, browser.auth.init([]))
@@ -71,6 +73,9 @@ defmodule Authmk.Test.Browser do
   defp put_headers(conn, headers) do
     Enum.reduce(headers, conn, fn {name, value}, conn -> put_req_header(conn, name, value) end)
   end
+
+  defp put_remote_ip(conn, nil), do: conn
+  defp put_remote_ip(conn, remote_ip), do: %{conn | remote_ip: remote_ip}
 
   # Adapters turn the Host header into conn.host and conn.port.
   defp put_host(conn, nil), do: conn

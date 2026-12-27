@@ -119,6 +119,10 @@ defmodule Authmk.SecurityPluginTest do
     {_browser, conn} = get(from("203.0.113.77"), "/ok")
     assert json(conn)["error"]["code"] == "ip_blocked"
 
+    # The same client, as an IPv6 listener reports it.
+    {_browser, conn} = get(from("::ffff:203.0.113.77"), "/ok")
+    assert json(conn)["error"]["code"] == "ip_blocked"
+
     {_browser, conn} = get(from("10.0.0.3"), "/ok")
     assert json(conn)["error"]["code"] == "region_blocked"
     assert_received {:security, :region_blocked}

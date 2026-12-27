@@ -8,7 +8,8 @@ and how to upgrade.
 
 Options and functions for apps with several tenants, and for bringing users
 over from another system. Nothing changes for apps that don't use them,
-except that endpoint telemetry has a new `tenant` metadata key.
+except that endpoint telemetry has a new `tenant` metadata key, and for the
+fix at the end of this list.
 
 - New `endpoint_base_url` option: `fn ctx -> url end`, where authmk's
   endpoints live for a request (one path per tenant, say). Links in emails
@@ -49,6 +50,13 @@ except that endpoint telemetry has a new `tenant` metadata key.
   hashers.
 - Endpoint telemetry (`[:authmk, :endpoint, ...]`) and OpenTelemetry spans
   carry the request's `tenant`.
+- **Fixed: IPv4 clients of an IPv6 listener shared one rate limit.** A
+  listener on `::` (Phoenix's default in production) reports them as
+  `::ffff:a.b.c.d`, which authmk grouped into a single /64, so one client
+  could use up everyone's sign-in attempts. They are now read as IPv4
+  addresses, in sessions, the audit log and IP allow and block lists too.
+  Apps that read the client IP from a proxy header weren't affected.
+- The deployment guide has a new section on running in 256 MB of memory.
 
 ## 1.2.3
 

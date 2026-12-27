@@ -11,7 +11,8 @@ defmodule Authmk.RateLimit do
   `Authmk.Plugins.DatabaseRateLimit`.
 
   IPv6 clients are grouped by their /64 prefix, since one client usually owns
-  the whole block.
+  the whole block. IPv4 clients of an IPv6 listener (`::ffff:203.0.113.7`)
+  count as the IPv4 clients they are.
   """
 
   alias Authmk.{Context, Error, Request, Storage}

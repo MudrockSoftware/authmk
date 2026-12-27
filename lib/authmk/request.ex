@@ -2,6 +2,8 @@ defmodule Authmk.Request do
   @moduledoc false
   # Facts about the incoming request: client IP and user agent.
 
+  import Bitwise
+
   alias Authmk.Context
   alias Authmk.OAuth.PublicHost
 
@@ -23,7 +25,11 @@ defmodule Authmk.Request do
   def client_address(%Context{conn: nil}), do: nil
 
   def client_address(%Context{conn: conn, config: config}) do
-    Enum.find_value(config.advanced[:ip_address_headers], conn.remote_ip, &header_ip(conn, &1))
+    Enum.find_value(
+      config.advanced[:ip_address_headers],
+      ipv4_if_mapped(conn.remote_ip),
+      &header_ip(conn, &1)
+    )
   end
 
   @doc "The User-Agent header, or `nil`."
@@ -51,8 +57,17 @@ defmodule Authmk.Request do
 
   defp parse_address(value) do
     case :inet.parse_address(value |> String.trim() |> String.to_charlist()) do
-      {:ok, ip} -> [ip]
+      {:ok, ip} -> [ipv4_if_mapped(ip)]
       {:error, _invalid} -> []
     end
   end
+
+  # A listener on `::` (Phoenix's default in production) reports IPv4 clients
+  # as IPv4-mapped IPv6 addresses (::ffff:203.0.113.7). They are IPv4
+  # clients: left mapped, they would all share one /64 rate limit, and
+  # miss IPv4 allow and block lists.
+  defp ipv4_if_mapped({0, 0, 0, 0, 0, 0xFFFF, high, low}),
+    do: {high >>> 8, high &&& 0xFF, low >>> 8, low &&& 0xFF}
+
+  defp ipv4_if_mapped(address), do: address
 end

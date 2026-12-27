@@ -61,9 +61,14 @@ added) need your own indexes, in your own migrations.
 
 ## Password hashing
 
-Argon2id is slow on purpose: a sign-in costs tens of milliseconds of CPU.
-Don't lower its cost in production to speed sign-ins up; scale the nodes
-instead. The fast settings in test configs are for tests only.
+Argon2id is slow on purpose: a sign-in costs tens of milliseconds of CPU,
+and 64 MB of memory while it runs. Don't lower its cost in production to
+speed sign-ins up or to save memory; scale the nodes instead. The fast
+settings in test configs are for tests only.
+
+At most one hash runs per core, so the memory in use for hashing is 64 MB
+times the cores the VM sees. For a machine with little memory, see
+[Small machines](deployment.md#small-machines).
 
 ## Background work
 

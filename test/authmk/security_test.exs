@@ -192,6 +192,28 @@ defmodule Authmk.SecurityTest do
     end
   end
 
+  describe "IPv4 clients of an IPv6 listener" do
+    # A listener on `::` reports them as ::ffff:a.b.c.d.
+    @first {0, 0, 0, 0, 0, 0xFFFF, 0xCB00, 0x7107}
+    @second {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x6401}
+
+    test "each has its own rate limit", %{browser: browser} do
+      first = %{browser | remote_ip: @first}
+      statuses = for _ <- 1..4, do: elem(post(first, "/sign-in/email", @credentials), 1).status
+      assert statuses == [401, 401, 401, 429]
+
+      {_browser, conn} = post(%{browser | remote_ip: @second}, "/sign-in/email", @credentials)
+      assert conn.status == 401
+    end
+
+    test "sessions record the IPv4 address", %{browser: browser} do
+      {browser, _user} = sign_up(%{browser | remote_ip: @first})
+
+      {_browser, conn} = get(browser, "/get-session")
+      assert json(conn)["session"]["ip_address"] == "203.0.113.7"
+    end
+  end
+
   describe "behind a proxy" do
     @describetag auth: Authmk.SecurityTest.ProxyAuth
 
@@ -214,6 +236,19 @@ defmodule Authmk.SecurityTest do
         browser
         | origin: "https://example.com",
           headers: [{"x-forwarded-for", "198.51.100.1, 203.0.113.7"}]
+      }
+
+      {browser, _user} = sign_up(browser)
+
+      {_browser, conn} = get(browser, "/get-session")
+      assert json(conn)["session"]["ip_address"] == "203.0.113.7"
+    end
+
+    test "reads an IPv4-mapped address in the header as IPv4", %{browser: browser} do
+      browser = %{
+        browser
+        | origin: "https://example.com",
+          headers: [{"x-forwarded-for", "::ffff:203.0.113.7"}]
       }
 
       {browser, _user} = sign_up(browser)

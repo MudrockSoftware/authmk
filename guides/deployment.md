@@ -70,6 +70,57 @@ private addresses (your own proxies) are skipped. If your clients reach you
 over a private network, use a header your proxy overwrites instead, such as
 `x-real-ip`.
 
+## Small machines
+
+A Phoenix app with authmk runs on one CPU and 256 MB of memory, when its
+release loads code as it is needed. Two things take the memory:
+
+- **Loaded code.** A release loads every module of every dependency when it
+  starts. A new Phoenix app without authmk idles at about 155 MB that way;
+  authmk with every plugin adds about 20 MB.
+- **Password hashing.** Argon2id uses 64 MB while it hashes a password: at
+  sign-in, sign-up and password changes, and for sign-ins with an unknown
+  email too. Hashes run on the VM's dirty CPU schedulers, one per core, so
+  one core hashes one password at a time and other requests wait their
+  turn. The peak is 64 MB per core, however many people sign in at once.
+
+Together that leaves a default release too little room. Make the release
+load each module when it is first used, in `rel/env.sh.eex`
+(`mix release.init` creates it):
+
+```sh
+export RELEASE_MODE=interactive
+```
+
+The first request that needs a module waits for it to load. Nothing else
+changes.
+
+Measured with `examples/phoenix_app` (every plugin, SQLite) in a container
+limited to one CPU and 256 MB, with each sign-in from its own IP address:
+
+| Release | Idle | 200 sign-ins at once | 600 sign-ins at once |
+|---|---|---|---|
+| Default | 177 MB | Killed: out of memory | |
+| `RELEASE_MODE=interactive` | 85 MB | 188 MB at the peak | 229 MB at the peak |
+
+Memory holds; time is what a burst costs. One core answered about eleven
+sign-ins a second in this test, so the 600 waited up to a minute.
+
+On a machine this size, also check:
+
+- **Cores.** With no CPU limit, a container sees every core of its host, and
+  each core can hash a password at the same time: four cores take 256 MB
+  for hashing alone. Allow one hash at a time with `+SDcpu 1` in
+  `rel/vm.args.eex`.
+- **Argon2's cost.** Keep the defaults. A lower `m_cost` saves memory by
+  making stolen hashes cheaper to crack.
+- **Remote shells.** `bin/my_app remote` and `bin/my_app rpc` start a second
+  VM on the same machine, which needs memory of its own.
+- **SQLite.** `ecto_sqlite3` lets each connection of the pool cache up to
+  64 MB of the database (`cache_size: -64000`, in kilobytes). The caches
+  grow with the database, so set `cache_size` and `pool_size` to what the
+  machine has left.
+
 ## Several nodes
 
 Rate limits are kept in memory by default, so each node counts separately.
