@@ -13,8 +13,20 @@ defmodule Authmk.Plugins.OAuthProvider.Requests do
     end
   end
 
+  # `scope[]=x` in a query, or any JSON value in a pushed request.
+  @text_params ~w(response_type scope state nonce prompt code_challenge code_challenge_method)
+
+  @doc "The param when it is text, else `nil`."
+  def text(value) when is_binary(value), do: value
+  def text(_value), do: nil
+
   defp check_params(client, params, opts) do
+    malformed = Enum.find(@text_params, &(params[&1] != text(params[&1])))
+
     cond do
+      malformed ->
+        {:error, "invalid_request", "#{malformed} must be a string"}
+
       not resource_allowed?(params["resource"], opts) ->
         {:error, "invalid_target", "Unknown resource"}
 

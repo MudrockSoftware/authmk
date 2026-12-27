@@ -8,8 +8,8 @@ and how to upgrade.
 
 Options and functions for apps with several tenants, and for bringing users
 over from another system. Nothing changes for apps that don't use them,
-except two things: endpoint telemetry has a new `tenant` metadata key, and
-the fix near the end of this list.
+except endpoint telemetry's new `tenant` metadata key and the fixes near
+the end of this list.
 
 - New `endpoint_base_url` option: `fn ctx -> url end`, where authmk's
   endpoints live for a request (say, one path per tenant). Every endpoint
@@ -65,6 +65,24 @@ the fix near the end of this list.
   could use up everyone's sign-in attempts. They are now read as IPv4
   addresses, in sessions, the audit log and IP allow and block lists too.
   Apps that read the client IP from a proxy header weren't affected.
+- **Fixed: private IPv4 addresses inside IPv6 ones passed as public.** SSO
+  issuers and OAuth client metadata URLs must be on public hosts. NAT64
+  (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses are now checked by the
+  IPv4 address inside, so on networks with such a gateway they can't reach
+  internal hosts. IPv4-compatible, Teredo and local NAT64 (`64:ff9b:1::/48`)
+  addresses are refused.
+- Fixed: OAuth provider endpoints crashed on params that aren't text
+  (`scope[]=x`, a list as `client_secret`). They now answer with the OAuth
+  error. Client credentials with such a `scope` got all the client's scopes,
+  now `invalid_scope`.
+- Fixed: requests with a body authmk doesn't read (`multipart/form-data`,
+  XML, plain text) crashed when no parser ran before authmk. The body now
+  counts as empty.
+- Fixed: a social provider answering `"access_token": null` crashed the
+  callback. The user now gets the error redirect. `GET /account-info` for an
+  account without a stored token crashed too, now `unable_to_get_user_info`.
+- Fixed: the dashboard's health page never showed when the app's own SAML
+  signing certificate expires.
 - Deployment guide: new section on running in 256 MB of memory.
 - `argon2_elixir` 5.0 and `bcrypt_elixir` 4.0 are allowed next to 4.x and
   3.x. Both drop the `comeonin` dependency. Hash format is the same, so

@@ -454,7 +454,13 @@ defmodule Authmk.Router do
   end
 
   defp parse_body(%Plug.Conn{body_params: %Plug.Conn.Unfetched{}} = conn),
-    do: Plug.Parsers.call(conn, @parsers)
+    do: conn |> Plug.Parsers.call(@parsers) |> without_unread_body()
 
   defp parse_body(conn), do: conn
+
+  # A type no parser takes (multipart, XML, plain text) counts as no params.
+  defp without_unread_body(%Plug.Conn{body_params: %Plug.Conn.Unfetched{}} = conn),
+    do: %{conn | body_params: %{}}
+
+  defp without_unread_body(conn), do: conn
 end

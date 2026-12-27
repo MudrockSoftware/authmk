@@ -107,6 +107,59 @@ defmodule Authmk.Providers.RefusalsTest do
     assert_refused(browser, :twitch, FakeProvider.signed_id_token(claims, "/oauth2/keys"))
   end
 
+  test "a token that isn't one gets the error redirect, not a crash", %{browser: browser} do
+    paths = [
+      spotify: "/api/token",
+      notion: "/v1/oauth/token",
+      hubspot: "/oauth/v1/token",
+      yandex: "/token"
+    ]
+
+    for {provider, path} <- paths,
+        token <- [nil, "", 1, ["x"]] do
+      fake = [routes: %{path => answer(%{"access_token" => token})}]
+      {{_browser, location}, _log} = with_log(fn -> callback(browser, provider, fake) end)
+
+      assert location =~ "error=invalid_code", "#{provider} #{inspect(token)}: #{location}"
+    end
+
+    assert Repo.aggregate("users", :count) == 0
+  end
+
+  # An account can lose its stored token, or never have had one.
+  test "account info without a stored token is an error, not a crash", %{browser: browser} do
+    signed_in = %{
+      spotify: {"/v1/me", %{"id" => "1", "email" => "spotify@example.com"}},
+      notion:
+        {"/v1/users/me",
+         %{
+           "bot" => %{
+             "owner" => %{
+               "user" => %{"id" => "1", "person" => %{"email" => "notion@example.com"}}
+             }
+           }
+         }},
+      hubspot: {"/oauth/v1/access-tokens/*", %{"user_id" => 1, "user" => "hubspot@example.com"}},
+      yandex: {"/info", %{"id" => "1", "default_email" => "yandex@example.com"}},
+      linear:
+        {"/graphql", %{"data" => %{"viewer" => %{"id" => "1", "email" => "linear@example.com"}}}}
+    }
+
+    for {provider, {path, profile}} <- signed_in do
+      {browser, "/done"} = callback(browser, provider, routes: %{path => answer(profile)})
+      {browser, conn} = get(browser, "/list-accounts")
+      [%{"id" => account_id}] = json(conn)
+
+      {_browser, conn} = get(browser, "/account-info", %{account_id: account_id})
+      assert conn.status == 200, "#{provider}: #{conn.resp_body}"
+
+      Repo.update_all("accounts", set: [access_token: nil])
+      {_browser, conn} = get(browser, "/account-info", %{account_id: account_id})
+      assert conn.status == 502, "#{provider}: #{conn.status}"
+      assert json(conn)["error"]["code"] == "unable_to_get_user_info"
+    end
+  end
+
   test "paypal: an unreadable ID token doesn't vouch for the profile", %{browser: browser} do
     profile = %{"user_id" => "P-1", "email" => "ada@example.com"}
     routes = %{"/v1/identity/oauth2/userinfo" => profile}
@@ -117,26 +170,6 @@ defmodule Authmk.Providers.RefusalsTest do
   test "notion: a workspace token without a person is refused", %{browser: browser} do
     routes = %{"/v1/users/me" => %{"bot" => %{"owner" => %{"workspace" => true}}}}
     assert_refused(browser, :notion, routes: routes)
-  end
-
-  for {provider, token_path, info_path} <- [
-        {:hubspot, "/oauth/v1/token", "/oauth/v1/access-tokens/*"},
-        {:yandex, "/token", "/info"}
-      ] do
-    test "#{provider}: a token answer without a token is refused", %{browser: browser} do
-      test = self()
-
-      routes = %{
-        unquote(token_path) => answer(%{"access_token" => nil}),
-        unquote(info_path) => fn _conn ->
-          send(test, :user_info_requested)
-          %{"id" => "1", "user_id" => 1, "user" => "ada@example.com"}
-        end
-      }
-
-      assert_refused(browser, unquote(provider), routes: routes)
-      refute_received :user_info_requested
-    end
   end
 
   describe "wechat" do

@@ -35,6 +35,8 @@ defmodule Authmk.OAuth.Providers.Notion do
 
   # The token belongs to a bot; the user is the person who installed it.
   @impl true
+  def user_info(%{access_token: nil}, _provider, _ctx), do: {:error, :no_access_token}
+
   def user_info(tokens, provider, ctx) do
     headers = [
       {"authorization", "Bearer " <> tokens.access_token},

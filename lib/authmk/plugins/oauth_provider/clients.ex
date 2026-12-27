@@ -223,11 +223,12 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
 
   def authenticate(%Context{conn: conn, raw_params: params} = ctx) do
     case {basic_credentials(conn), params["client_secret"]} do
-      {{:ok, _id, _secret}, secret} when is_binary(secret) ->
-        :error
-
       {{:ok, id, secret}, nil} ->
         check(fetch(ctx, id), "client_secret_basic", secret, params)
+
+      # Two methods at once.
+      {{:ok, _id, _secret}, _client_secret} ->
+        :error
 
       {:none, nil} ->
         check(fetch(ctx, params["client_id"]), "none", nil, params)

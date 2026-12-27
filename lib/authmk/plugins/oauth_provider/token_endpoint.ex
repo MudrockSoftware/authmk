@@ -55,6 +55,9 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
       not is_binary(grant_type) ->
         Errors.json(ctx, "invalid_request", "grant_type is required")
 
+      not is_nil(params["scope"]) and not is_binary(params["scope"]) ->
+        Errors.json(ctx, "invalid_scope", "scope must be a string")
+
       grant_type not in supported_grants(ctx) ->
         Errors.json(ctx, "unsupported_grant_type")
 

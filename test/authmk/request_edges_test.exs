@@ -169,6 +169,31 @@ defmodule Authmk.RequestEdgesTest do
     end
   end
 
+  test "a body of a type authmk doesn't read counts as empty", %{browser: browser} do
+    browser = on_host(browser, "app.example.com")
+    {browser, _user} = sign_up(browser)
+
+    send_body = fn path, type, body ->
+      Plug.Test.conn(:post, "/auth" <> path, body)
+      |> Map.put(:host, "app.example.com")
+      |> Plug.Conn.put_req_header("content-type", type)
+      |> Plug.Conn.put_req_header("origin", "https://app.example.com")
+      |> then(
+        &Enum.reduce(browser.cookies, &1, fn {k, v}, c -> Plug.Test.put_req_cookie(c, k, v) end)
+      )
+      |> Plug.forward(String.split(path, "/", trim: true), Auth, Auth.init([]))
+    end
+
+    for type <- ["multipart/form-data; boundary=b", "application/xml", "text/plain", "nonsense"] do
+      conn = send_body.("/sign-in/email", type, "email=ada@example.com")
+      assert conn.status == 422, type
+      assert json(conn)["error"]["code"] == "validation_failed"
+    end
+
+    # What needs no params works.
+    assert send_body.("/sign-out", "text/plain", "").status == 200
+  end
+
   describe "codes for plugins (Authmk.OTP)" do
     test "defaults: six digits, three guesses, used once" do
       ctx = Context.new(Auth.config())

@@ -108,22 +108,17 @@ defmodule Authmk.Dashboard.Health do
               )
 
       ours =
-        for key <- signing_keys(ctx),
-            {:ok, certificate} <- [Certificates.parse(key[:certificate] || "")],
+        for key <- Authmk.Context.plugin_opts(ctx, SSO)[:saml][:signing_keys],
             do:
-              expiry("SSO", "Our SAML signing certificate", Certificates.expires_at(certificate))
+              expiry(
+                "SSO",
+                "Our SAML signing certificate",
+                Certificates.expires_at(key.certificate)
+              )
 
       providers ++ ours
     else
       []
-    end
-  end
-
-  defp signing_keys(ctx) do
-    case Authmk.Context.plugin_opts(ctx, SSO)[:saml][:signing_keys] do
-      keys when is_function(keys, 0) -> keys.()
-      keys when is_list(keys) -> keys
-      _none -> []
     end
   end
 

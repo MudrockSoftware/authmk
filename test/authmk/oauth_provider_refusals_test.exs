@@ -132,6 +132,42 @@ defmodule Authmk.OAuthProviderRefusalsTest do
     assert authorize(browser, request(machine))["error"] == "unauthorized_client"
   end
 
+  test "authorization requests: params that aren't text are refused", %{browser: browser} do
+    client = create_client()
+    {browser, _user} = sign_up(browser)
+
+    for name <- ~w(response_type scope state nonce prompt code_challenge code_challenge_method),
+        shape <- ["[]", "[a]"] do
+      params = client |> request() |> Map.delete(String.to_atom(name))
+      answer = authorize(browser, Map.put(params, name <> shape, "x"))
+
+      assert %{"error" => "invalid_request", "error_description" => description} = answer
+      assert description == "#{name} must be a string"
+      refute answer["code"]
+
+      pushed = Map.put(params, name, if(shape == "[]", do: ["x"], else: %{a: "x"}))
+      assert {400, %{"error" => "invalid_request"}} = call(client, "/oauth2/par", pushed)
+    end
+  end
+
+  test "secrets and scopes that aren't text are refused" do
+    client = create_client(%{"grant_types" => ["client_credentials"], "scope" => "read"})
+    grant = %{grant_type: "client_credentials"}
+
+    for value <- [["x"], %{a: "x"}, 1] do
+      for path <- ~w(/oauth2/token /oauth2/introspect /oauth2/revoke) do
+        params = Map.merge(grant, %{token: "x", client_secret: value})
+        assert {401, %{"error" => "invalid_client"}} = call(client, path, params)
+      end
+
+      # Not the client's every scope, as with none.
+      assert {400, %{"error" => "invalid_scope"}} =
+               call(client, "/oauth2/token", Map.put(grant, :scope, value))
+    end
+
+    assert {200, %{"access_token" => _}} = call(client, "/oauth2/token", grant)
+  end
+
   test "pushed requests are checked when pushed", %{browser: browser} do
     client = create_client()
     push = &call(client, "/oauth2/par", request(client, &1))

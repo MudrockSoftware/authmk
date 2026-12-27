@@ -302,14 +302,19 @@ defmodule Authmk.OAuth.Provider do
   def standard_claims(_profile), do: {:error, :no_subject}
 
   @doc "GET a JSON resource with a bearer token."
-  @spec get_json(Context.t(), String.t(), String.t()) :: {:ok, map() | list()} | {:error, term()}
+  @spec get_json(Context.t(), String.t(), String.t() | nil) ::
+          {:ok, map() | list()} | {:error, term()}
+  def get_json(_ctx, _url, nil), do: {:error, :no_access_token}
+
   def get_json(ctx, url, access_token) do
     ctx |> HTTP.get(url, [bearer(access_token)]) |> json_response()
   end
 
   @doc "POST to a JSON API with a bearer token. A `nil` body sends no body."
-  @spec post_json(Context.t(), String.t(), String.t(), term()) ::
+  @spec post_json(Context.t(), String.t(), String.t() | nil, term()) ::
           {:ok, map() | list()} | {:error, term()}
+  def post_json(_ctx, _url, nil, _body), do: {:error, :no_access_token}
+
   def post_json(ctx, url, access_token, body) do
     ctx |> HTTP.post_json(url, body, [bearer(access_token)]) |> json_response()
   end

@@ -22,7 +22,8 @@ excluded =
 # each file again.
 Code.put_compiler_option(:ignore_module_conflict, true)
 
-ExUnit.start(exclude: excluded)
+# Many tests make things fail on purpose: logs show only for failed tests.
+ExUnit.start(exclude: excluded, capture_log: true)
 
 # licensed/test's helper loads this one only when it hasn't run.
 Application.put_env(:authmk, :test_helper_loaded, true)

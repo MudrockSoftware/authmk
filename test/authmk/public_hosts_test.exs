@@ -72,6 +72,14 @@ defmodule Authmk.PublicHostsTest do
             "[::1]",
             "[::]",
             "[::ffff:10.0.0.1]",
+            # IPv4 addresses inside IPv6 ones: NAT64, 6to4, IPv4-compatible.
+            "[64:ff9b::10.0.0.1]",
+            "[64:ff9b::a9fe:a9fe]",
+            "[64:ff9b:1::808:808]",
+            "[2002:7f00:1::1]",
+            "[2002:c0a8:101::1]",
+            "[::127.0.0.1]",
+            "[2001:0:4136:e378:8000:63bf:3fff:fdd2]",
             "[fd00::1]",
             "[fe80::1]",
             "[ff02::1]",
@@ -87,7 +95,13 @@ defmodule Authmk.PublicHostsTest do
     test "reads the document of a public address", %{browser: browser} do
       {browser, _user} = sign_up(browser)
 
-      for issuer <- ["https://192.0.2.1", "https://[2001:db8::1]"] do
+      for issuer <- [
+            "https://192.0.2.1",
+            "https://[2001:db8::1]",
+            # What an IPv6-only network resolves a public IPv4 host to.
+            "https://[64:ff9b::c000:201]",
+            "https://[2002:c000:201::1]"
+          ] do
         Req.Test.stub(Auth, fn conn ->
           Req.Test.json(conn, %{
             "issuer" => issuer,

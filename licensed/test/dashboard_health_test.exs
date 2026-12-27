@@ -18,14 +18,15 @@ defmodule Authmk.DashboardHealthTest do
                 from = Date.add(today, -1)
                 to = Date.add(today, 10)
 
-                %{cert: der} =
+                %{cert: der, key: key} =
                   :public_key.pkix_test_root_cert(~c"Expiring IdP", [
                     {:validity, {{from.year, from.month, from.day}, {to.year, to.month, to.day}}},
                     {:digest, :sha256},
                     {:key, {:rsa, 2048, 65_537}}
                   ])
 
-                :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
+                {:public_key.pem_encode([{:Certificate, der, :not_encrypted}]),
+                 :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, key)])}
               )
 
     # Client secrets that are JWTs say when they expire (Apple's do).
@@ -38,7 +39,8 @@ defmodule Authmk.DashboardHealthTest do
                       "."
                     )
 
-    def expiring, do: @expiring
+    def expiring, do: elem(@expiring, 0)
+    def expiring_key, do: elem(@expiring, 1)
     def expired_secret, do: @expired_secret
   end
 
@@ -66,6 +68,11 @@ defmodule Authmk.DashboardHealthTest do
         Authmk.Plugins.Admin,
         Authmk.Plugins.Organization,
         {Authmk.Plugins.SSO,
+         saml: [
+           signing_keys: [
+             [private_key: Fixtures.expiring_key(), certificate: Fixtures.expiring()]
+           ]
+         ],
          default_providers: [
            [
              provider_id: "okta",
@@ -119,6 +126,10 @@ defmodule Authmk.DashboardHealthTest do
     assert message =~ "smtp_down"
 
     assert %{"status" => "warning", "expires_at" => _} = check(checks, "adfs certificate")
+
+    assert %{"status" => "warning", "area" => "SSO", "expires_at" => _} =
+             check(checks, "Our SAML signing certificate")
+
     assert %{"status" => "failing"} = check(checks, "gitlab client secret")
     refute check(checks, "github client secret")
 

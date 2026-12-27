@@ -88,7 +88,7 @@ defmodule Authmk.OAuth.Flow do
 
   defp token_request(ctx, provider, form, error_code) do
     case provider.module.token_request(ctx, provider, form) do
-      {:ok, 200, %{"access_token" => _} = body} ->
+      {:ok, 200, %{"access_token" => token} = body} when is_binary(token) and token != "" ->
         {:ok, Tokens.from_response(body, provider.options[:access_token_expires_in])}
 
       # Never shown to users: providers explain their errors in detail.
