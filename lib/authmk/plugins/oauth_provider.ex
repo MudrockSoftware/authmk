@@ -102,7 +102,7 @@ defmodule Authmk.Plugins.OAuthProvider do
 
   use Authmk.Plugin
 
-  alias Authmk.{BaseURL, Context, Endpoint, Error}
+  alias Authmk.{BaseURL, Context, Endpoint, Error, Store}
   alias Authmk.Plugins.{DeviceAuthorization, JWT}
 
   alias Authmk.Plugins.OAuthProvider.{
@@ -110,6 +110,7 @@ defmodule Authmk.Plugins.OAuthProvider do
     ClientEndpoints,
     Clients,
     Consents,
+    FormPost,
     Introspection,
     Logout,
     Metadata,
@@ -218,8 +219,16 @@ defmodule Authmk.Plugins.OAuthProvider do
         cors: true,
         rate_limit: [window: 60, max: 60]
       ),
+      endpoint(:oauth2_form_post, :get, "/oauth2/form-post", {FormPost, :render}, []),
       endpoint(:oauth2_end_session, :get, "/oauth2/end-session", {Logout, :end_session},
         session: :optional
+      ),
+      # Clients may post it too. Without an ID token from the session, the
+      # user confirms on the logout page, so a cross-site post alone signs
+      # no one out.
+      endpoint(:oauth2_end_session_post, :post, "/oauth2/end-session", {Logout, :end_session},
+        session: :optional,
+        origin_check: false
       ),
       endpoint(
         :oauth2_end_session_confirm,
@@ -370,6 +379,114 @@ defmodule Authmk.Plugins.OAuthProvider do
       {:ok, client, secret} -> {:ok, Clients.to_metadata(client, secret)}
       {:error, code, description} -> {:error, Clients.error(code, description)}
       {:error, %Error{} = error} -> {:error, error}
+    end
+  end
+
+  @doc """
+  A client by `client_id`, enabled or not: its registration (no secret)
+  with `id`, `disabled`, `skip_consent`, `reference_id`, `user_id` and
+  `updated_at`. `nil` if there's none. With `tenants`, pass the `tenant:`.
+  """
+  @spec get_client(module(), String.t(), keyword()) :: map() | nil
+  def get_client(auth, client_id, opts \\ []) do
+    case Clients.get_any(server_ctx(auth, opts[:tenant]), client_id) do
+      nil -> nil
+      client -> Clients.to_admin(client)
+    end
+  end
+
+  @doc """
+  Every client (of the `tenant:`, with `tenants`), newest first, as
+  `get_client/3` returns them.
+  """
+  @spec list_clients(module(), keyword()) :: [map()]
+  def list_clients(auth, opts \\ []),
+    do: auth |> server_ctx(opts[:tenant]) |> Clients.all() |> Enum.map(&Clients.to_admin/1)
+
+  @doc """
+  Changes a client. `metadata` uses RFC 7591's names, like
+  `create_client/3`; what it leaves out stays, and so does the client's
+  kind (`token_endpoint_auth_method`). Options: `:disabled` (a disabled
+  client can't sign anyone in or get tokens), `:skip_consent`, and with
+  `tenants` the `:tenant`.
+
+  Returns `{:ok, client}` as `get_client/3` does, or `{:error, error}`
+  (`:client_not_found`, `:invalid_client_metadata`...).
+  """
+  @spec update_client(module(), String.t(), map(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def update_client(auth, client_id, metadata, opts \\ []) do
+    ctx = server_ctx(auth, opts[:tenant])
+    flags = opts |> Keyword.take([:disabled, :skip_consent]) |> Map.new()
+
+    with {:ok, client} <- find_client(ctx, client_id),
+         {:ok, client} <- change_metadata(ctx, client, metadata),
+         {:ok, client} <- change_flags(ctx, client, flags) do
+      {:ok, Clients.to_admin(client)}
+    end
+  end
+
+  @doc """
+  A new secret for a confidential client: `{:ok, secret}`, shown only now.
+  The old one stops working at once. `{:error, error}` for public clients
+  (`:invalid_client_metadata`) and unknown ones. With `tenants`, pass the
+  `tenant:`.
+  """
+  @spec rotate_client_secret(module(), String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, Error.t()}
+  def rotate_client_secret(auth, client_id, opts \\ []) do
+    ctx = server_ctx(auth, opts[:tenant])
+
+    with {:ok, client} <- find_client(ctx, client_id) do
+      case Clients.rotate_secret(ctx, client) do
+        {:ok, _client, secret} -> {:ok, secret}
+        {:error, code, description} -> {:error, Clients.error(code, description)}
+        {:error, error} -> {:error, error}
+      end
+    end
+  end
+
+  @doc """
+  Deletes a client, with its consents, codes and tokens. With `tenants`,
+  pass the `tenant:`. `:ok`, or `{:error, %Authmk.Error{code:
+  :client_not_found}}`.
+  """
+  @spec delete_client(module(), String.t(), keyword()) :: :ok | {:error, Error.t()}
+  def delete_client(auth, client_id, opts \\ []) do
+    ctx = server_ctx(auth, opts[:tenant])
+
+    with {:ok, client} <- find_client(ctx, client_id),
+         {:ok, _client} <- Store.delete(ctx, :oauth_client, client) do
+      :ok = Clients.forget(ctx, client)
+    end
+  end
+
+  defp find_client(ctx, client_id) when is_binary(client_id) do
+    case Clients.get_any(ctx, client_id) do
+      nil -> {:error, Error.custom(:client_not_found, 404, "No such client")}
+      client -> {:ok, client}
+    end
+  end
+
+  defp find_client(_ctx, _client_id),
+    do: {:error, Error.custom(:client_not_found, 404, "No such client")}
+
+  defp change_metadata(_ctx, client, metadata) when metadata == %{}, do: {:ok, client}
+
+  defp change_metadata(ctx, client, metadata) do
+    case Clients.update(ctx, client, metadata) do
+      {:ok, client} -> {:ok, client}
+      {:error, code, description} -> {:error, Clients.error(code, description)}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp change_flags(_ctx, client, flags) when flags == %{}, do: {:ok, client}
+
+  defp change_flags(ctx, client, flags) do
+    with {:ok, updated} <- Store.update(ctx, :oauth_client, client, flags, :internal) do
+      :ok = Clients.forget(ctx, client)
+      {:ok, updated}
     end
   end
 

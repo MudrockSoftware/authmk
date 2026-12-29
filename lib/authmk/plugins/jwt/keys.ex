@@ -14,7 +14,7 @@ defmodule Authmk.Plugins.JWT.Keys do
   def current(ctx, opts, algorithm) do
     case Enum.find(
            opts[:key_store].list(ctx),
-           &(&1.algorithm == algorithm and fresh?(&1, opts))
+           &(&1.algorithm == algorithm and state(&1) == "active" and fresh?(&1, opts))
          ) do
       nil -> create(ctx, opts, algorithm)
       key -> {:ok, key}
@@ -65,8 +65,12 @@ defmodule Authmk.Plugins.JWT.Keys do
     _wrong_key -> false
   end
 
-  defp create(ctx, opts, algorithm),
+  @doc "Makes and stores a new key for `algorithm`."
+  def create(ctx, opts, algorithm),
     do: store(ctx, opts, JOSE.JWK.generate_key(key_type(algorithm)), algorithm)
+
+  @doc "A key's state: set by an admin (`key_states`), else `\"active\"`."
+  def state(key), do: Map.get(key, :state) || "active"
 
   defp store(ctx, opts, jwk, algorithm) do
     {_kty, private} = JOSE.JWK.to_map(jwk)
@@ -100,10 +104,14 @@ defmodule Authmk.Plugins.JWT.Keys do
     end
   end
 
+  # Disabled keys never; passive ones until disabled; others until past
+  # their rotation and grace period.
   defp published?(key, opts) do
-    case opts[:rotation_interval] do
-      nil -> true
-      interval -> age(key) < interval + opts[:grace_period]
+    case {state(key), opts[:rotation_interval]} do
+      {"disabled", _interval} -> false
+      {"passive", _interval} -> true
+      {_active, nil} -> true
+      {_active, interval} -> age(key) < interval + opts[:grace_period]
     end
   end
 

@@ -20,6 +20,9 @@ defmodule Mix.Tasks.Authmk.Gen.Migration do
       authmk's columns (your own migration adds what's missing): the
       migration creates the rest. For moving from `phx.gen.auth`, Pow or Ash
       Authentication; see the migration guides.
+    * `--all-databases` - write one migration that runs on SQLite, PostgreSQL
+      and MySQL alike, not just on your repo's database. For apps that let
+      their operator choose the database.
     * `--check` - write nothing; exit with an error if a migration is missing.
       Use it in CI.
     * `--allow-destructive` - allow migrations that drop tables or columns,
@@ -42,6 +45,7 @@ defmodule Mix.Tasks.Authmk.Gen.Migration do
     baseline: :boolean,
     existing: :string,
     check: :boolean,
+    all_databases: :boolean,
     allow_destructive: :boolean,
     name: :string,
     migrations_path: :string,
@@ -133,7 +137,9 @@ defmodule Mix.Tasks.Authmk.Gen.Migration do
 
     timestamp = next_version(migrations_path)
     module = "#{inspect(repo)}.Migrations.#{Macro.camelize(name)}#{timestamp}"
-    source = Migration.render(auth, snapshot, module, renames)
+
+    source =
+      Migration.render(auth, snapshot, module, renames, all_databases: opts[:all_databases])
 
     # Ecto names a migration by what follows the version, and refuses two
     # pending ones with the same name: a counter keeps each one unique.

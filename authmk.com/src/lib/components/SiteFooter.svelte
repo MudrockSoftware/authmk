@@ -23,10 +23,6 @@
 
   const projectLinks = [
     {
-      href: resolve("/docs/[slug]", { slug: "changelog" }),
-      label: "Changelog",
-    },
-    {
       href: resolve("/docs/[slug]", { slug: "security-policy" }),
       label: "Security policy",
     },

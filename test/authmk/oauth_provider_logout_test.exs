@@ -134,6 +134,20 @@ defmodule Authmk.OAuthProviderLogoutTest do
     assert_received {:logout_token, "/logout", _token}
   end
 
+  test "clients may post to end-session", %{browser: browser, client: client} do
+    {browser, tokens} = sign_in_to_client(browser, client)
+    other_site = %{browser | origin: "https://client.example"}
+
+    {browser, conn} =
+      post(other_site, "/oauth2/end-session", %{
+        id_token_hint: tokens["id_token"],
+        post_logout_redirect_uri: "https://client.example/bye"
+      })
+
+    assert redirected_to(conn) == "https://client.example/bye"
+    refute signed_in?(%{browser | origin: "http://localhost:4000"})
+  end
+
   test "without it, the user confirms first", %{browser: browser, client: client} do
     {browser, _tokens} = sign_in_to_client(browser, client)
 

@@ -163,7 +163,7 @@ defmodule Authmk.OAuth.Accounts do
     attrs =
       Map.merge(token_attrs(ctx, tokens), %{
         user_id: user.id,
-        provider_id: Atom.to_string(provider.id),
+        provider_id: to_string(provider.id),
         account_id: info.id
       })
 
@@ -215,7 +215,7 @@ defmodule Authmk.OAuth.Accounts do
     do: @encrypted_prefix <> Crypto.encrypt(config, "oauth-token", token)
 
   defp find_account(ctx, provider_id, account_id) do
-    provider_id = Atom.to_string(provider_id)
+    provider_id = to_string(provider_id)
 
     ctx
     |> Store.all(
@@ -229,14 +229,14 @@ defmodule Authmk.OAuth.Accounts do
   defp normalize(%{id: id}, _provider) when id in [nil, ""],
     do: {:error, Error.new(:unable_to_get_user_info)}
 
-  defp normalize(%{id: id, email: email} = info, _provider)
+  defp normalize(%{id: id, email: email} = info, provider)
        when is_binary(email) and email != "" do
     {:ok,
      %{
        info
        | id: to_string(id),
          email: Email.normalize(email),
-         email_verified: info.email_verified == true
+         email_verified: info.email_verified == true and trust_email?(provider)
      }}
   end
 
@@ -244,4 +244,8 @@ defmodule Authmk.OAuth.Accounts do
     do: {:ok, %{info | id: to_string(id), email: nil, email_verified: false}}
 
   defp normalize(_info, _provider), do: {:error, Error.new(:email_not_found)}
+
+  # Someone else may run a runtime provider, and could claim any address.
+  defp trust_email?(%Provider{options: options, runtime: runtime}),
+    do: Keyword.get(options, :trust_email, not runtime)
 end

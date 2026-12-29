@@ -17,6 +17,12 @@ defmodule Authmk.Plugins.JWT.Options do
               doc:
                 "Keep keys per tenant (the context's `tenant`, from authmk's `tenant` option): each tenant signs with its own keys and its JWKS lists only them. Adds a `tenant` column to the keys table. A custom `key_store` gets the tenant on the context, and as `:tenant` in `insert/2`'s attrs. Not with `remote_jwks_url`."
             ],
+            key_states: [
+              type: :boolean,
+              default: false,
+              doc:
+                "Let an admin set each key's state (`set_key_state/4`): `active` signs and verifies, `passive` only verifies (stays in the JWKS), `disabled` does neither. Adds a `state` column to the keys table. A custom `key_store` needs `update/3`."
+            ],
             expires_in: [type: :pos_integer, default: 900, doc: "Seconds a token lasts."],
             issuer: [type: :string, doc: "The `iss` claim. Defaults to the base URL."],
             audience: [

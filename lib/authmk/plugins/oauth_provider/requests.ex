@@ -3,18 +3,21 @@ defmodule Authmk.Plugins.OAuthProvider.Requests do
   # Checks an authorization request's params, for a client already known
   # to be registered with that redirect URI.
 
-  alias Authmk.Plugins.OAuthProvider.Clients
+  alias Authmk.Plugins.OAuthProvider.{Clients, Config}
 
   @doc "`{:ok, scopes}`, or `{:error, code, description}` for the client."
-  def check(_ctx, client, params, opts) do
+  def check(ctx, client, params, opts) do
     with :ok <- check_params(client, params, opts),
          {:ok, scopes} <- check_scopes(client, params, opts) do
+      defaults = Config.client_opts(ctx, client)[:default_scopes]
+      scopes = with_defaults(scopes, defaults, client, opts)
       check_pkce(client, params, scopes)
     end
   end
 
   # `scope[]=x` in a query, or any JSON value in a pushed request.
-  @text_params ~w(response_type scope state nonce prompt code_challenge code_challenge_method)
+  @text_params ~w(response_type response_mode scope state nonce prompt code_challenge
+                  code_challenge_method login_hint acr_values id_token_hint)
 
   @doc "The param when it is text, else `nil`."
   def text(value) when is_binary(value), do: value
@@ -32,6 +35,9 @@ defmodule Authmk.Plugins.OAuthProvider.Requests do
 
       max_age(params["max_age"]) == :invalid ->
         {:error, "invalid_request", "max_age must be a number of seconds"}
+
+      params["response_mode"] not in [nil, "query", "form_post"] ->
+        {:error, "invalid_request", "response_mode must be query or form_post"}
 
       params["response_type"] != "code" ->
         {:error, "unsupported_response_type", "Only the code response type is supported"}
@@ -63,6 +69,20 @@ defmodule Authmk.Plugins.OAuthProvider.Requests do
       true ->
         {:ok, scopes}
     end
+  end
+
+  # The client's default scopes come without being asked for, if it may
+  # hold them.
+  defp with_defaults(scopes, nil, _client, _opts), do: scopes
+
+  defp with_defaults(scopes, defaults, client, opts) do
+    allowed =
+      case Clients.list(client.scopes) do
+        [] -> opts[:scopes]
+        allowed -> allowed
+      end
+
+    Enum.uniq(scopes ++ Enum.filter(defaults, &(&1 in allowed)))
   end
 
   # S256 only: `plain` gives nothing against an intercepted code.

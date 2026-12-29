@@ -195,7 +195,7 @@ with `"dpop_bound_access_tokens" => true` must use DPoP (RFC 9449).
   * `POST /auth/oauth2/revoke` (RFC 7009) revokes a token, only for the
     client it was issued to. Revoking a refresh token revokes its chain and
     the access tokens it gave out. Unknown tokens get the same `200`.
-  * `GET /auth/oauth2/end-session` signs users out (OpenID Connect
+  * `GET` or `POST /auth/oauth2/end-session` signs users out (OpenID Connect
     RP-Initiated Logout). With an `id_token_hint` from the current session
     they're signed out at once; otherwise they confirm on your
     `logout_page`. When a session ends, clients with a
@@ -336,6 +336,52 @@ signing algorithm must be the JWT plugin's `algorithm` or one of its
 ```elixir
 {Authmk.Plugins.JWT, algorithm: "EdDSA", extra_algorithms: ["RS256"]}
 ```
+
+Two more: `:client_credentials_subject`, the `sub` of client credentials
+tokens (a service account's id, say; default the `client_id`), and
+`:default_scopes`, granted without being asked for, among the scopes the
+client may hold.
+
+## Managing clients from server code
+
+`get_client/3`, `list_clients/2`, `update_client/4`,
+`rotate_client_secret/3` and `delete_client/3` need no session. With
+tenants, pass `tenant:`.
+
+```elixir
+{:ok, client} =
+  OAuthProvider.update_client(MyApp.Auth, "reports-service", %{"client_name" => "Reports"},
+    disabled: true
+  )
+
+{:ok, secret} = OAuthProvider.rotate_client_secret(MyApp.Auth, "reports-service")
+```
+
+The old secret stops working at once. Chosen `client_id`s need 8
+characters; `client_id_min_length` changes that.
+
+## How the user signed in
+
+Clients ask for a level of sign-in with `acr_values`. The sign-in page gets
+it in its query, with `login_hint`. `authentication_context` says what
+happened, for the ID token's `acr` and `amr`:
+
+```elixir
+authentication_context: fn %{session: session, acr_values: _asked}, _ctx ->
+  if MyApp.Auth.two_factor?(session),
+    do: %{acr: "gold", amr: ["pwd", "otp"]},
+    else: %{acr: "silver", amr: ["pwd"]}
+end
+```
+
+authmk doesn't enforce `acr_values`: ask for more on your sign-in page.
+
+## Signing keys
+
+`Authmk.Plugins.JWT.rotate_key/2` makes a new key that signs from now on;
+older ones still verify. With the JWT plugin's `key_states: true`,
+`set_key_state/4` retires a key: `"passive"` stops it signing, then
+`"disabled"` takes it out of the JWKS once its last tokens expired.
 
 ## Tenants
 

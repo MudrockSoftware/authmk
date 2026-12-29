@@ -63,7 +63,8 @@ defmodule Authmk.Plugins.OAuthProvider.Introspection do
 
   # The subject the token's client knows the user by: pairwise clients
   # never learn the user's id.
-  defp subject(_ctx, %{user_id: nil}, client), do: client.client_id
+  defp subject(ctx, %{user_id: nil}, client),
+    do: Tokens.access_subject(client, %{}, Config.client_opts(ctx, client))
 
   defp subject(ctx, record, client),
     do: Claims.subject(%{id: record.user_id}, client, Config.opts(ctx))

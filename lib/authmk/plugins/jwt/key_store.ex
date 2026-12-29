@@ -19,6 +19,15 @@ defmodule Authmk.Plugins.JWT.KeyStore do
 
   @doc "Stores a new key: `attrs` has everything but `:id` and `:inserted_at`."
   @callback insert(Context.t(), attrs :: map()) :: {:ok, map()} | {:error, term()}
+
+  @doc """
+  Changes a key of the context's tenant: `attrs` is `%{state: state}`
+  (the JWT plugin's `key_states`). Keys then carry `:state`.
+  """
+  @callback update(Context.t(), id :: String.t(), attrs :: map()) ::
+              {:ok, map()} | {:error, term()}
+
+  @optional_callbacks update: 3
 end
 
 defmodule Authmk.Plugins.JWT.DatabaseKeyStore do
@@ -48,12 +57,26 @@ defmodule Authmk.Plugins.JWT.DatabaseKeyStore do
     with {:ok, record} <- Store.insert(ctx, :jwks, attrs), do: {:ok, to_map(record)}
   end
 
+  @impl true
+  def update(ctx, id, attrs) do
+    case ctx
+         |> Store.all(:jwks, scope(ctx), limit: 100)
+         |> Enum.find(&(to_string(&1.id) == id)) do
+      nil ->
+        {:error, :not_found}
+
+      record ->
+        with {:ok, record} <- Store.update(ctx, :jwks, record, attrs), do: {:ok, to_map(record)}
+    end
+  end
+
   defp to_map(record) do
     %{
       id: to_string(record.id),
       public_key: record.public_key,
       private_key: record.private_key,
       algorithm: record.algorithm,
+      state: Map.get(record, :state),
       inserted_at: record.inserted_at
     }
   end

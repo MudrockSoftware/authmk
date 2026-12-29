@@ -91,6 +91,11 @@ defmodule Authmk.Options.Schemas do
                             "Encrypt stored OAuth tokens (AES-GCM). Tokens stored in the clear before still read."
                         ],
                         update_account_on_sign_in: [type: :boolean, default: true],
+                        social_provider_for: [
+                          type: {:fun, 2},
+                          doc:
+                            "`fn name, ctx -> keyword | nil end`: the options of a provider that isn't in `social_providers`, for this request; `nil` when there's none. See \"Providers chosen at runtime\" in `Authmk.OAuth.Providers`."
+                        ],
                         account_linking: [
                           type: :keyword_list,
                           default: [],

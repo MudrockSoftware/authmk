@@ -7,7 +7,8 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   # authmk's error page, never to the URI (RFC 6749 4.1.2.1).
 
   alias Authmk.{Context, Crypto, Store, URL, Verification}
-  alias Authmk.Plugins.OAuthProvider.{Clients, Config, PushedRequests, Requests}
+  alias Authmk.Plugins.JWT
+  alias Authmk.Plugins.OAuthProvider.{Claims, Clients, Config, FormPost, PushedRequests, Requests}
 
   @request_purpose "oauth-authorize-request"
   @request_max_age 600
@@ -61,7 +62,7 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
         :ok = save_consent(ctx, request.client, user, scopes)
         issue_code(ctx, %{request | scopes: scopes})
       else
-        {:redirect, error_url(request, "access_denied", "The user said no"), ctx}
+        to_client(ctx, request, error(request, "access_denied", "The user said no"))
       end
     end
     |> answer()
@@ -86,6 +87,10 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
         issuer: Config.issuer(ctx),
         scopes: [],
         nonce: params["nonce"],
+        response_mode: if(params["response_mode"] == "form_post", do: "form_post", else: "query"),
+        login_hint: Requests.text(params["login_hint"]),
+        acr_values: Requests.text(params["acr_values"]),
+        id_token_hint: Requests.text(params["id_token_hint"]),
         prompt: String.split(Requests.text(params["prompt"]) || "", " ", trim: true),
         max_age: Requests.max_age(params["max_age"]),
         signed_in_after: params["signed_in_after"],
@@ -96,7 +101,7 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
 
       case Requests.check(ctx, client, params, opts) do
         {:ok, scopes} -> {:ok, %{request | scopes: scopes}}
-        {:error, code, description} -> {:redirect, error_url(request, code, description), ctx}
+        {:error, code, description} -> to_client(ctx, request, error(request, code, description))
       end
     end
   end
@@ -128,17 +133,20 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   defp proceed(%Context{} = ctx, request) do
     cond do
       needs_sign_in?(ctx, request) and "none" in request.prompt ->
-        {:redirect, error_url(request, "login_required", "The user isn't signed in"), ctx}
+        to_client(ctx, request, error(request, "login_required", "The user isn't signed in"))
 
       needs_sign_in?(ctx, request) ->
         {:redirect, page(ctx, :login_page, request), ctx}
 
       not reference_allowed?(ctx, request.client) ->
-        {:redirect,
-         error_url(request, "access_denied", "This app is for its organization's members"), ctx}
+        to_client(
+          ctx,
+          request,
+          error(request, "access_denied", "This app is for its organization's members")
+        )
 
       needs_consent?(ctx, request) and "none" in request.prompt ->
-        {:redirect, error_url(request, "consent_required", "The user hasn't consented"), ctx}
+        to_client(ctx, request, error(request, "consent_required", "The user hasn't consented"))
 
       needs_consent?(ctx, request) ->
         {:redirect, page(ctx, :consent_page, request), ctx}
@@ -153,12 +161,33 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
   # made, so only a sign-in after that counts.
   defp needs_sign_in?(%Context{session: nil}, _request), do: true
 
-  defp needs_sign_in?(%Context{session: session}, request) do
+  defp needs_sign_in?(%Context{session: session} = ctx, request) do
     auth_time = DateTime.to_unix(session.inserted_at)
 
-    "login" in request.prompt or
+    "login" in request.prompt or not hinted_user?(ctx, request.id_token_hint) or
       (is_integer(request.signed_in_after) and auth_time < request.signed_in_after) or
       (is_integer(request.max_age) and System.system_time(:second) - auth_time > request.max_age)
+  end
+
+  # An `id_token_hint` naming another user than the one signed in asks for
+  # that user to sign in. One that isn't ours, or can't be read, is ignored.
+  defp hinted_user?(_ctx, nil), do: true
+
+  defp hinted_user?(%Context{user: user} = ctx, hint) do
+    case JWT.verified_claims(ctx, hint) do
+      {:ok, %{"iss" => iss, "sub" => sub} = claims} ->
+        iss != Config.issuer(ctx) or sub == hinted_subject(ctx, user, claims["aud"])
+
+      _unreadable ->
+        true
+    end
+  end
+
+  defp hinted_subject(ctx, user, aud) do
+    case Clients.fetch(ctx, List.first(List.wrap(aud))) do
+      nil -> Claims.subject(user)
+      client -> Claims.subject(user, client, opts(ctx))
+    end
   end
 
   # Clients owned by an organization (or other reference) may be limited to
@@ -224,18 +253,43 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
       "resource" => request.resource
     }
 
+    data = Map.merge(data, authentication(ctx, request))
+
     expires_in = Config.client_opts(ctx, request.client)[:code_expires_in]
     {:ok, code} = Verification.create(ctx, @code_purpose, data, expires_in)
 
-    url =
-      URL.append_query(request.redirect_uri,
-        code: code,
-        state: request.state,
-        iss: request.issuer
-      )
-
-    {:redirect, url, ctx}
+    to_client(ctx, request, code: code, state: request.state, iss: request.issuer)
   end
+
+  # How the user signed in (`acr`, `amr`), as the app's
+  # `authentication_context` says, for the ID token.
+  defp authentication(ctx, request) do
+    case opts(ctx)[:authentication_context] do
+      nil ->
+        %{}
+
+      fun ->
+        context =
+          fun.(
+            %{
+              user: ctx.user,
+              session: ctx.session,
+              client: request.client,
+              acr_values: String.split(request.acr_values || "", " ", trim: true)
+            },
+            ctx
+          ) || %{}
+
+        %{"acr" => context[:acr], "amr" => context[:amr]}
+    end
+  end
+
+  # The answer, in the redirect URI's query or posted to it.
+  defp to_client(ctx, %{response_mode: "form_post"} = request, params),
+    do: {:redirect, FormPost.url(ctx, request.redirect_uri, params), ctx}
+
+  defp to_client(ctx, request, params),
+    do: {:redirect, URL.append_query(request.redirect_uri, params), ctx}
 
   @doc "Takes an authorization code: its data, once, or `:error`."
   def consume_code(ctx, code) do
@@ -254,6 +308,10 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
       "scope" => Enum.join(request.scopes, " "),
       "state" => request.state,
       "nonce" => request.nonce,
+      "response_mode" => request.response_mode,
+      "login_hint" => request.login_hint,
+      "acr_values" => request.acr_values,
+      "id_token_hint" => request.id_token_hint,
       "prompt" => Enum.join(request.prompt -- ["login"], " "),
       "max_age" => request.max_age,
       "code_challenge" => request.code_challenge,
@@ -271,6 +329,8 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
     URL.append_query(Config.page(ctx, page),
       client_id: request.client_id,
       scope: params["scope"],
+      login_hint: request.login_hint,
+      acr_values: request.acr_values,
       oauth_query: signed
     )
   end
@@ -305,14 +365,8 @@ defmodule Authmk.Plugins.OAuthProvider.Authorize do
         {:error, Authmk.Error.custom(:invalid_scope, 400, "Only scopes asked for can be granted")}
   end
 
-  defp error_url(request, code, description) do
-    URL.append_query(request.redirect_uri,
-      error: code,
-      error_description: description,
-      state: request.state,
-      iss: request.issuer
-    )
-  end
+  defp error(request, code, description),
+    do: [error: code, error_description: description, state: request.state, iss: request.issuer]
 
   defp error_page(ctx, code, description) do
     {:redirect, URL.endpoint(ctx, "/error", error: code, error_description: description), ctx}

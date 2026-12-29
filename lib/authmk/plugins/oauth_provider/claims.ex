@@ -28,8 +28,11 @@ defmodule Authmk.Plugins.OAuthProvider.Claims do
       |> URI.parse()
       |> Map.fetch!(:host)
 
-  @doc "The user's claims for `scopes`, plus the app's own."
-  def user_claims(user, client, scopes, opts) do
+  @doc """
+  The user's claims for `scopes`, plus the app's own. `target`:
+  `:id_token` or `:userinfo`.
+  """
+  def user_claims(user, client, scopes, opts, target) do
     standard =
       %{"sub" => subject(user, client, opts)}
       |> merge_if("profile" in scopes, %{
@@ -42,7 +45,7 @@ defmodule Authmk.Plugins.OAuthProvider.Claims do
         "email_verified" => user.email_verified
       })
 
-    Map.merge(custom(user, client, scopes, opts), standard)
+    Map.merge(custom(user, client, scopes, opts, target), standard)
   end
 
   @doc "Drops protocol claims from claims an app supplies, except those `allowed`."
@@ -52,10 +55,15 @@ defmodule Authmk.Plugins.OAuthProvider.Claims do
     |> Map.drop(@protected -- allowed)
   end
 
-  defp custom(user, client, scopes, opts) do
+  defp custom(user, client, scopes, opts, target) do
     case opts[:claims] do
-      nil -> %{}
-      claims -> without_protected(claims.(%{user: user, client: client, scopes: scopes}))
+      nil ->
+        %{}
+
+      claims ->
+        %{user: user, client: client, scopes: scopes, target: target}
+        |> claims.()
+        |> without_protected()
     end
   end
 

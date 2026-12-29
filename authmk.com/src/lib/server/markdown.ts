@@ -1,4 +1,4 @@
-// Turns the repository's Markdown (README, guides, changelog) into HTML for
+// Turns the repository's Markdown (README, guides, security policy) into HTML for
 // the docs, with what the page and the search need: headings for the
 // table of contents, and plain-text sections for the search index.
 //

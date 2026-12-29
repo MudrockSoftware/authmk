@@ -13,11 +13,38 @@ defmodule Authmk.OAuth.Providers do
   provider's name, to use it under another name (twice, say). `:generic`
   is any OpenID Connect or OAuth 2.0 provider (`Authmk.OAuth.Providers.Generic`).
 
+  ## Providers chosen at runtime
+
+  Providers kept in your database, per tenant say, come from
+  `account: [social_provider_for: ...]`. It gets the name in the request and
+  returns the same options, or `nil`:
+
+      account: [social_provider_for: &MyApp.Auth.social_provider/2]
+
+      def social_provider(name, ctx) do
+        with %{} = idp <- MyApp.IdPs.get(ctx.tenant, name),
+          do: [provider: :generic, issuer: idp.issuer, client_id: idp.client_id, ...]
+      end
+
+  Set `provider:`. The function runs on every request that names a provider,
+  so keep it fast. Never make atoms from `name`. These providers differ from
+  those in `social_providers`, because someone else may run them:
+
+    * **A name must mean one provider, across all tenants.** Linked accounts
+      are stored by provider name and the user's id there. If two tenants
+      both have `corp`, one can sign in as the other's users. Use a unique
+      id as the name. Names in `social_providers` always win.
+    * Their word on emails isn't taken: users count as unverified, so
+      signing in never links to an existing user by email. Set
+      `trust_email: true` only for providers you trust with every user.
+    * authmk calls only public HTTPS addresses for them.
+
   ## Options
 
   #{NimbleOptions.docs(Authmk.OAuth.Providers.Options.schema())}
   """
 
+  alias Authmk.Context
   alias Authmk.OAuth.{Provider, Providers}
   alias Authmk.OAuth.Providers.Options
 
@@ -76,12 +103,38 @@ defmodule Authmk.OAuth.Providers do
   @doc "Builds the configured providers. Raises on unknown providers or invalid options."
   @spec build(keyword()) :: %{atom() => Provider.t()}
   def build(social_providers) do
-    Map.new(social_providers, fn {id, options} ->
-      module = module(id, options[:provider])
-      Code.ensure_loaded!(module)
-      schema = Keyword.merge(Options.schema().schema, module.options_schema())
-      {id, Provider.new(id, module, NimbleOptions.validate!(options, schema))}
-    end)
+    Map.new(social_providers, fn {id, options} -> {id, build_one(id, options)} end)
+  end
+
+  @doc """
+  The provider called `name` for this request: from `social_providers`, else
+  from `social_provider_for`. `nil` when neither has it. Raises when
+  `social_provider_for` returns invalid options.
+  """
+  @spec fetch(Context.t(), String.t()) :: Provider.t() | nil
+  def fetch(%Context{config: config} = ctx, name) do
+    static = Enum.find(config.social_providers, fn {id, _provider} -> to_string(id) == name end)
+
+    case static do
+      {_id, provider} -> provider
+      nil -> runtime(ctx, config.account[:social_provider_for], name)
+    end
+  end
+
+  defp runtime(_ctx, nil, _name), do: nil
+
+  defp runtime(ctx, fun, name) do
+    case fun.(name, ctx) do
+      nil -> nil
+      options -> %{build_one(name, options) | runtime: true}
+    end
+  end
+
+  defp build_one(id, options) do
+    module = module(id, options[:provider])
+    Code.ensure_loaded!(module)
+    schema = Keyword.merge(Options.schema().schema, module.options_schema())
+    Provider.new(id, module, NimbleOptions.validate!(options, schema))
   end
 
   defp module(id, nil), do: Map.get(@built_in, id) || raise(ArgumentError, unknown(id))

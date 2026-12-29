@@ -252,6 +252,28 @@ defmodule Authmk.MigrationTest do
     assert "locale" in columns("users")
   end
 
+  # Not tied to one database: CI runs it on each.
+  test "--all-databases writes one migration for every database", %{dir: dir, repo: repo} do
+    all = ["--all-databases", "--allow-destructive"]
+    run_task(Extended, dir, "initial", all)
+    # Nothing to rebuild: a plain migration.
+    refute File.read!(change_file(dir)) =~ "sqlite"
+
+    initial = migrate!(dir, repo)
+    run_task(Authmk.MigrationTest.ChangedType, dir, "change", all)
+
+    source = File.read!(change_file(dir))
+    assert source =~ "users_authmk_rebuild"
+    assert source =~ "modify :locale"
+
+    migrations = migrate_new!(dir, repo, initial)
+    assert "locale" in columns("users")
+    assert "sessions" in tables()
+
+    Ecto.Migrator.run(Repo, migrations, :down, step: 1, dynamic_repo: repo, log: false)
+    assert "locale" in columns("users")
+  end
+
   @tag :server_database
   test "Postgres and MySQL migrations change column types, and roll back", %{dir: dir, repo: repo} do
     run_task(Extended, dir, "initial")

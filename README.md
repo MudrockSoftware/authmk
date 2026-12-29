@@ -309,6 +309,7 @@ mix authmk.gen.migration              # write a migration for schema changes
 mix authmk.gen.migration --baseline   # record existing tables, write nothing
 mix authmk.gen.migration --check      # fail in CI if a migration is missing
 mix authmk.gen.migration --existing users   # adopt your own users table
+mix authmk.gen.migration --all-databases    # one migration for SQLite, PostgreSQL and MySQL
 mix ecto.migrate
 ```
 

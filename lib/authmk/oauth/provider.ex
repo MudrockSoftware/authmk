@@ -90,6 +90,8 @@ defmodule Authmk.OAuth.Provider do
     id_token_max_age: nil,
     requires_email: true,
     audiences: [],
+    # From `social_provider_for`, not `social_providers`.
+    runtime: false,
     options: []
   ]
 
@@ -209,7 +211,7 @@ defmodule Authmk.OAuth.Provider do
   end
 
   @doc "Builds a provider from its module and the app's options for it."
-  @spec new(atom(), module(), keyword()) :: t()
+  @spec new(atom() | String.t(), module(), keyword()) :: t()
   def new(id, module, options) do
     config = module.config()
     endpoints = module.endpoints(options)

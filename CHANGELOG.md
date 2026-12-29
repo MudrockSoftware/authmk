@@ -4,6 +4,48 @@ authmk follows [Semantic Versioning](https://semver.org). See the
 [stability guide](guides/stability.md) for what a version number promises,
 and how to upgrade.
 
+## 1.3.1
+
+More for apps running their own OAuth provider. No new tables or columns
+unless you turn on `key_states`.
+
+OAuth provider:
+
+- JWT access tokens carry `azp`, the client's `client_id`.
+- `claims` callback gets `target`: `:id_token` or `:userinfo`.
+- `client_options` takes two more. `client_credentials_subject`: `sub` of
+  client credentials tokens. `default_scopes`: granted without being asked
+  for, among scopes the client may hold.
+- `response_mode=form_post`: answer goes to the client in a posted form,
+  through new `GET /oauth2/form-post`. Unknown response modes are refused.
+- `login_hint` and `acr_values` reach the sign-in page's query. New
+  `authentication_context` option sets `acr` and `amr` in ID tokens.
+- `id_token_hint` naming another user asks for a sign-in.
+- `POST /oauth2/end-session` works like `GET`.
+- `get_client/3`, `list_clients/2`, `update_client/4`,
+  `rotate_client_secret/3` and `delete_client/3`: manage clients from
+  server code, per tenant.
+- `client_id_min_length` option: shorter chosen `client_id`s (default 8).
+
+JWT plugin:
+
+- `list_keys/2` and `rotate_key/2`. Rotate also makes a tenant's first key.
+- `key_states: true`: `set_key_state/4` makes a key `active` (signs),
+  `passive` (only verifies) or `disabled`. Adds a `state` column: run
+  `mix authmk.gen.migration`. Custom key stores need `update/3`.
+
+Social sign-in:
+
+- `account: [social_provider_for: fn name, ctx -> options end]`: providers
+  from your database, per tenant. They can't replace a provider in
+  `social_providers`, their word on emails isn't taken (`trust_email`), and
+  authmk calls them at public addresses only.
+
+Migrations:
+
+- `mix authmk.gen.migration --all-databases`: one migration that runs on
+  SQLite, PostgreSQL and MySQL.
+
 ## 1.3.0
 
 Options and functions for apps with several tenants, and for bringing users

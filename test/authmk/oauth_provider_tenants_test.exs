@@ -28,6 +28,7 @@ defmodule Authmk.OAuthProviderTenantsTest do
          scopes: ["openid", "profile", "email", "offline_access", "read"],
          resources: ["https://api.example.com"],
          access_token_claims: &__MODULE__.access_token_claims/1,
+         claims: &__MODULE__.claims/1,
          client_options: &__MODULE__.client_options/2}
       ]
 
@@ -64,6 +65,13 @@ defmodule Authmk.OAuthProviderTenantsTest do
         "scope" => "everything"
       }
     end
+
+    # ID tokens and user info apart: the ID token says what it is.
+    def claims(%{target: :id_token}), do: %{"typ" => "ID", "target" => "id_token"}
+    def claims(%{target: :userinfo}), do: %{"target" => "userinfo"}
+
+    def client_options(%{name: "service app"}, _ctx),
+      do: [client_credentials_subject: "service-account-1"]
 
     def client_options(%{name: "rs256 app"}, _ctx),
       do: [signing_algorithm: "RS256", access_token_expires_in: 120]
@@ -328,9 +336,12 @@ defmodule Authmk.OAuthProviderTenantsTest do
     assert {:ok, id_claims} = verify(jwks("acme"), tokens["id_token"])
     assert id_claims["iss"] == @base <> "/realms/acme"
     assert id_claims["aud"] == client.client_id
+    assert id_claims["typ"] == "ID"
+    assert id_claims["target"] == "id_token"
 
     assert {:ok, access_claims} = verify(jwks("acme"), tokens["access_token"])
     assert access_claims["realm_access"] == %{"roles" => ["user"]}
+    assert access_claims["azp"] == client.client_id
     assert is_integer(access_claims["auth_time"])
 
     {_browser, conn} =
@@ -343,6 +354,8 @@ defmodule Authmk.OAuthProviderTenantsTest do
       )
 
     assert json(conn)["email"] == "ada@example.com"
+    assert json(conn)["target"] == "userinfo"
+    refute Map.has_key?(json(conn), "typ")
 
     {_browser, conn} =
       get(
@@ -447,6 +460,23 @@ defmodule Authmk.OAuthProviderTenantsTest do
     assert keys |> Enum.map(& &1["alg"]) |> Enum.sort() == ["ES256", "RS256"]
     assert {:ok, %{"exp" => exp, "iat" => iat}} = verify(keys, rs256_tokens["access_token"])
     assert exp - iat == 120
+  end
+
+  test "client options: a service account as the subject of client credentials tokens" do
+    {:ok, service} = create_client("acme", %{"client_name" => "service app"})
+    {:ok, other} = create_client("acme", %{"client_name" => "other app"})
+
+    token = json(client_credentials("acme", service))["access_token"]
+    assert {:ok, claims} = verify(jwks("acme"), token)
+    assert claims["sub"] == "service-account-1"
+    assert claims["azp"] == service.client_id
+
+    {_server, conn} = post(server(service), oidc("acme", "/token/introspect"), %{token: token})
+    assert json(conn)["sub"] == "service-account-1"
+
+    other_token = json(client_credentials("acme", other))["access_token"]
+    assert {:ok, %{"sub" => sub}} = verify(jwks("acme"), other_token)
+    assert sub == other.client_id
   end
 
   test "client options: pushed requests required for one client" do

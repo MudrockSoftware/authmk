@@ -30,6 +30,11 @@ defmodule Authmk.Plugins.JWT do
 
   Check tokens in Elixir with `verify/2`.
 
+  Manage keys with `list_keys/2`, `rotate_key/2` (a new key signs from now
+  on; older ones still verify) and, with `key_states: true`,
+  `set_key_state/4`. A key made passive stops signing at once (a new one
+  takes over) but stays in the JWKS until disabled.
+
   ## Options
 
   #{NimbleOptions.docs(Authmk.Plugins.JWT.Options.schema())}
@@ -71,6 +76,7 @@ defmodule Authmk.Plugins.JWT do
   @impl true
   def schema(opts) do
     tenant = if opts[:tenants], do: [tenant: [type: :string, index: true, input: false]], else: []
+    state = if opts[:key_states], do: [state: [type: :string, input: false]], else: []
 
     %{
       jwks: [
@@ -86,7 +92,7 @@ defmodule Authmk.Plugins.JWT do
               input: false
             ],
             algorithm: [type: :string, required: true, input: false]
-          ] ++ tenant
+          ] ++ tenant ++ state
       ]
     }
   end
@@ -193,6 +199,76 @@ defmodule Authmk.Plugins.JWT do
     else
       _invalid -> invalid
     end
+  end
+
+  @doc """
+  The keys: `%{kid:, algorithm:, state:, inserted_at:, published:}`,
+  newest first. `state` is `"active"`, `"passive"` or `"disabled"`;
+  `published` says whether the JWKS lists it. `opts`: `:tenant`.
+  """
+  @spec list_keys(module(), keyword()) :: [map()]
+  def list_keys(auth, list_opts \\ []) do
+    ctx = key_context(auth, list_opts)
+    opts = opts(ctx)
+    published = ctx |> Keys.published(opts) |> MapSet.new(& &1.id)
+
+    for key <- opts[:key_store].list(ctx) do
+      %{
+        kid: key.id,
+        algorithm: key.algorithm,
+        state: Keys.state(key),
+        inserted_at: key.inserted_at,
+        published: MapSet.member?(published, key.id)
+      }
+    end
+  end
+
+  @doc """
+  Makes a new key for `:algorithm` (default the plugin's `algorithm`): it
+  signs from now on, older keys keep verifying until rotated out, made
+  passive or disabled. Use it to make a tenant's keys up front too.
+  `opts`: `:algorithm`, `:tenant`. Returns `{:ok, kid}`.
+  """
+  @spec rotate_key(module(), keyword()) :: {:ok, String.t()} | {:error, Error.t()}
+  def rotate_key(auth, rotate_opts \\ []) do
+    ctx = key_context(auth, rotate_opts)
+    opts = opts(ctx)
+    algorithm = rotate_opts[:algorithm] || opts[:algorithm]
+
+    with true <- algorithm in all_algorithms(opts) and is_nil(opts[:remote_jwks_url]),
+         {:ok, key} <- Keys.create(ctx, opts, algorithm) do
+      {:ok, key.id}
+    else
+      _invalid ->
+        {:error, Error.custom(:algorithm_not_enabled, 400, "No keys for this algorithm")}
+    end
+  end
+
+  @doc """
+  Sets a key's state (needs `key_states: true`): `"active"`, `"passive"`
+  or `"disabled"`. `opts`: `:tenant`. Returns `:ok`, or
+  `{:error, %Authmk.Error{code: :key_not_found}}`.
+  """
+  @spec set_key_state(module(), String.t(), String.t(), keyword()) :: :ok | {:error, Error.t()}
+  def set_key_state(auth, kid, state, state_opts \\ [])
+      when state in ~w(active passive disabled) do
+    ctx = key_context(auth, state_opts)
+    opts = opts(ctx)
+
+    unless opts[:key_states],
+      do: raise(ArgumentError, "Authmk.Plugins.JWT needs key_states: true for key states")
+
+    with %{} = key <- Enum.find(opts[:key_store].list(ctx), &(&1.id == kid)),
+         {:ok, _key} <- opts[:key_store].update(ctx, key.id, %{state: state}) do
+      :ok
+    else
+      _missing -> {:error, Error.custom(:key_not_found, 404, "No such key")}
+    end
+  end
+
+  defp key_context(auth, key_opts) do
+    config = auth.config()
+    %{Context.new(config) | base_url: server_base_url(config), tenant: key_opts[:tenant]}
   end
 
   defp read_key(key) do

@@ -3,7 +3,7 @@ defmodule Authmk.Endpoints.Social do
   # Social sign-in endpoints. See `Authmk.Endpoints`.
 
   alias Authmk.{Context, Cookies, Error, Origin, Serializer, Sessions, SessionStore, Store, URL}
-  alias Authmk.OAuth.{Accounts, Discovery, Flow, State, Tokens}
+  alias Authmk.OAuth.{Accounts, Discovery, Flow, HTTP, Providers, State, Tokens}
 
   # `additional_data` rides in the state cookie, which must stay small.
   @max_additional_data 1024
@@ -142,7 +142,7 @@ defmodule Authmk.Endpoints.Social do
   # The state remembers its provider: a callback to another provider's
   # endpoint fails (an IdP mix-up).
   defp start_redirect(ctx, provider, data, opts) do
-    data = Map.put(data, "provider", Atom.to_string(provider.id))
+    data = Map.put(data, "provider", to_string(provider.id))
 
     with :ok <- check_additional_data(data["additional_data"]),
          {:ok, ctx, _state, state_data} <- State.start(ctx, data) do
@@ -162,7 +162,7 @@ defmodule Authmk.Endpoints.Social do
     do: {:error, Error.new(:feature_disabled)}
 
   defp end_session_url(%Context{user: user} = ctx, provider, callback_url) do
-    provider_id = Atom.to_string(provider.id)
+    provider_id = to_string(provider.id)
 
     account =
       List.first(Store.all(ctx, :account, [user_id: user.id, provider_id: provider_id], limit: 1))
@@ -221,7 +221,14 @@ defmodule Authmk.Endpoints.Social do
   # VK sends a `device_id` with the code, and wants it back in the exchange.
   defp exchange_code(%Context{params: params} = ctx, provider, state) do
     extra = if params.device_id, do: [device_id: params.device_id], else: []
-    Flow.exchange_code(ctx, provider, params.code, state["code_verifier"], extra)
+
+    Flow.exchange_code(
+      http_context(ctx, provider),
+      provider,
+      params.code,
+      state["code_verifier"],
+      extra
+    )
   end
 
   # An ID token from the code exchange is checked against the provider's keys
@@ -232,9 +239,10 @@ defmodule Authmk.Endpoints.Social do
     do: {:ok, tokens}
 
   defp verify_returned_id_token(ctx, provider, tokens, nonce) do
-    case provider.module.verify_id_token(ctx, provider, tokens.id_token, nonce,
-           nonce_required: false
-         ) do
+    ctx = http_context(ctx, provider)
+    opts = [nonce_required: false]
+
+    case provider.module.verify_id_token(ctx, provider, tokens.id_token, nonce, opts) do
       {:ok, claims} -> {:ok, %{tokens | claims: claims}}
       {:error, _invalid} -> {:error, Error.new(:invalid_id_token)}
     end
@@ -324,7 +332,13 @@ defmodule Authmk.Endpoints.Social do
   end
 
   defp verify_id_token(ctx, provider, %{"token" => token} = id_token) when is_binary(token) do
-    case provider.module.verify_id_token(ctx, provider, token, id_token["nonce"], []) do
+    case provider.module.verify_id_token(
+           http_context(ctx, provider),
+           provider,
+           token,
+           id_token["nonce"],
+           []
+         ) do
       {:ok, claims} -> {:ok, claims}
       {:error, :id_token_not_supported} -> {:error, Error.new(:id_token_not_supported)}
       {:error, _invalid} -> {:error, Error.new(:invalid_id_token)}
@@ -340,7 +354,7 @@ defmodule Authmk.Endpoints.Social do
   end
 
   defp fetch_profile(ctx, provider, tokens) do
-    case provider.module.user_info(tokens, provider, ctx) do
+    case provider.module.user_info(tokens, provider, http_context(ctx, provider)) do
       {:ok, profile} -> {:ok, profile}
       {:error, _reason} -> {:error, Error.new(:unable_to_get_user_info)}
     end
@@ -374,17 +388,19 @@ defmodule Authmk.Endpoints.Social do
     {:redirect, URL.append_query(url, error: code), ctx}
   end
 
-  defp provider(%Context{config: config} = ctx, name) do
-    case Enum.find(config.social_providers, fn {id, _provider} ->
-           Atom.to_string(id) == to_string(name)
-         end) do
-      {_id, provider} -> discover(ctx, provider)
+  defp provider(ctx, name) do
+    case Providers.fetch(ctx, to_string(name)) do
       nil -> {:error, Error.new(:oauth_provider_not_found)}
+      provider -> discover(ctx, provider)
     end
   end
 
+  # Requests to a provider chosen at runtime reach public addresses only.
+  defp http_context(ctx, %{runtime: true}), do: HTTP.public_hosts_only(ctx)
+  defp http_context(ctx, _provider), do: ctx
+
   defp discover(ctx, provider) do
-    case Discovery.resolve(ctx, provider) do
+    case Discovery.resolve(http_context(ctx, provider), provider) do
       {:ok, provider} -> {:ok, provider}
       {:error, _reason} -> {:error, Error.new(:discovery_failed)}
     end
@@ -435,7 +451,7 @@ defmodule Authmk.Endpoints.Social do
     with {:ok, provider} <- provider(ctx, account.provider_id),
          refresh_token when is_binary(refresh_token) <-
            Accounts.read_token(ctx, account.refresh_token),
-         {:ok, tokens} <- Flow.refresh(ctx, provider, refresh_token) do
+         {:ok, tokens} <- Flow.refresh(http_context(ctx, provider), provider, refresh_token) do
       # Providers that don't rotate refresh tokens leave it out: keep the old one.
       Accounts.update_tokens(ctx, account, %{
         tokens

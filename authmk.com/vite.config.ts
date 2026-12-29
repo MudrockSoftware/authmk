@@ -6,7 +6,7 @@ import { defineConfig } from "vite";
 
 // authmk.com: the introduction and the docs, as a static site. The docs
 // pages are prerendered from the repository around this directory
-// (README.md, guides/, CHANGELOG.md, SECURITY.md and examples/), so the site
+// (README.md, guides/, SECURITY.md and examples/), so the site
 // and HexDocs say the same.
 export default defineConfig({
   plugins: [

@@ -220,8 +220,10 @@ organization's access can also answer:
 
 | Code | Status | Message |
 |---|---|---|
+| `algorithm_not_enabled` | 400 | No keys for this algorithm |
 | `invalid_jwt` | 401 | The token isn't valid |
 | `invalid_key` | 400 | The key can't sign with this algorithm |
+| `key_not_found` | 404 | No such key |
 
 ## `Authmk.Plugins.MultiSession`
 
@@ -240,6 +242,7 @@ organization's access can also answer:
 | `invalid_logout_query` | 400 | The request expired or was changed |
 | `invalid_oauth_query` | 400 | The request expired or was changed |
 | `invalid_redirect_uri` | 400 | Describes the problem |
+| `invalid_response` | 400 | The answer expired or was changed |
 | `invalid_scope` | 400 | Only scopes asked for can be granted |
 | `invalid_token` | 401 | The token is invalid or expired |
 

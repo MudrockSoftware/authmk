@@ -78,9 +78,9 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
         "aud" => audience,
         # The client can read this token, so a pairwise client gets its
         # pairwise subject here too, never the user's id.
-        "sub" =>
-          if(grant[:user], do: Claims.subject(grant.user, client, opts), else: client.client_id),
+        "sub" => access_subject(client, grant, opts),
         "client_id" => client.client_id,
+        "azp" => client.client_id,
         "scope" => Enum.join(grant.scopes, " "),
         "iat" => now,
         "exp" => now + opts[:access_token_expires_in],
@@ -94,6 +94,17 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
     claims = custom |> Map.delete("aud") |> Map.merge(protocol)
     JWT.sign_claims(ctx, claims, %{"typ" => "at+jwt"}, opts[:signing_algorithm])
   end
+
+  @doc """
+  The `sub` of a client's access token: the user's subject, or without a
+  user (client credentials) the client's `client_credentials_subject`, by
+  default its `client_id`.
+  """
+  def access_subject(client, %{user: user}, opts) when not is_nil(user),
+    do: Claims.subject(user, client, opts)
+
+  def access_subject(client, _grant, opts),
+    do: opts[:client_credentials_subject] || client.client_id
 
   defp access_token_claims(client, grant, opts) do
     case opts[:access_token_claims] do
@@ -162,7 +173,7 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
 
       claims =
         user
-        |> Claims.user_claims(client, scopes, opts)
+        |> Claims.user_claims(client, scopes, opts, :id_token)
         |> Map.merge(%{
           "iss" => Config.issuer(ctx),
           "aud" => client.client_id,
@@ -171,7 +182,9 @@ defmodule Authmk.Plugins.OAuthProvider.Tokens do
           "exp" => now + opts[:id_token_expires_in],
           "auth_time" => grant[:auth_time] && DateTime.to_unix(grant.auth_time),
           "nonce" => grant[:nonce],
-          "sid" => grant[:session_id]
+          "sid" => grant[:session_id],
+          "acr" => grant[:acr],
+          "amr" => grant[:amr]
         })
         |> Map.reject(fn {_key, value} -> is_nil(value) end)
 

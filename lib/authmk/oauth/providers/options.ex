@@ -55,6 +55,11 @@ defmodule Authmk.OAuth.Providers.Options do
               default: false,
               doc: "New users only with `request_sign_up: true` on `POST /sign-in/social`."
             ],
+            trust_email: [
+              type: :boolean,
+              doc:
+                "Believe the provider when it says an email is verified. Default `true`; `false` for providers from `social_provider_for`."
+            ],
             disable_id_token_sign_in: [type: :boolean, default: false],
             token_auth: [
               type: {:in, [:post, :basic, :none]},

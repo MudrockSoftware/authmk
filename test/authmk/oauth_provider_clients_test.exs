@@ -36,6 +36,7 @@ defmodule Authmk.OAuthProviderClientsTest do
          login_page: "/sign-in",
          consent_page: "/consent",
          allow_dynamic_client_registration: true,
+         client_id_min_length: 3,
          client_privileges: &__MODULE__.privileges/2}
       ]
 
@@ -201,5 +202,73 @@ defmodule Authmk.OAuthProviderClientsTest do
 
     assert {:error, %{code: :invalid_client_metadata}} =
              OAuthProvider.create_client(Auth, public, client_secret: "kept-from-before-1234")
+  end
+
+  test "server code manages clients" do
+    machine = %{"grant_types" => ["client_credentials"], "scope" => "openid"}
+
+    {:ok, %{client_secret: old_secret}} =
+      OAuthProvider.create_client(Auth, machine, client_id: "reports-service")
+
+    assert %{client_id: "reports-service", id: id, disabled: false, skip_consent: false} =
+             OAuthProvider.get_client(Auth, "reports-service")
+
+    assert is_binary(id)
+    refute Map.has_key?(OAuthProvider.get_client(Auth, "reports-service"), :client_secret)
+    assert [%{client_id: "reports-service"}] = OAuthProvider.list_clients(Auth)
+
+    assert {:ok, %{client_name: "Reports", disabled: true, skip_consent: true}} =
+             OAuthProvider.update_client(Auth, "reports-service", %{"client_name" => "Reports"},
+               disabled: true,
+               skip_consent: true
+             )
+
+    # Disabled clients get no tokens, but stay listed.
+    token = fn secret ->
+      credentials = Base.encode64("reports-service:" <> secret)
+
+      server = %{
+        Browser.new(Auth)
+        | origin: nil,
+          headers: [{"authorization", "Basic " <> credentials}]
+      }
+
+      {_server, conn} = post(server, "/oauth2/token", %{grant_type: "client_credentials"})
+      json(conn)
+    end
+
+    assert token.(old_secret)["error"] == "invalid_client"
+    assert %{disabled: true} = OAuthProvider.get_client(Auth, "reports-service")
+
+    {:ok, _client} = OAuthProvider.update_client(Auth, "reports-service", %{}, disabled: false)
+    assert {:ok, new_secret} = OAuthProvider.rotate_client_secret(Auth, "reports-service")
+    assert token.(old_secret)["error"] == "invalid_client"
+    assert token.(new_secret)["access_token"]
+
+    # The kind stays.
+    assert {:ok, %{token_endpoint_auth_method: "client_secret_basic"}} =
+             OAuthProvider.update_client(Auth, "reports-service", %{
+               "token_endpoint_auth_method" => "none"
+             })
+
+    assert {:error, %{code: :invalid_redirect_uri}} =
+             OAuthProvider.update_client(Auth, "reports-service", %{"redirect_uris" => "x"})
+
+    assert :ok = OAuthProvider.delete_client(Auth, "reports-service")
+    assert OAuthProvider.get_client(Auth, "reports-service") == nil
+
+    assert {:error, %{code: :client_not_found}} =
+             OAuthProvider.delete_client(Auth, "reports-service")
+
+    assert {:error, %{code: :client_not_found}} = OAuthProvider.rotate_client_secret(Auth, "nope")
+  end
+
+  @tag auth: SignedInOnlyAuth
+  test "server code may choose short client ids when allowed" do
+    assert {:error, %{code: :invalid_client_metadata}} =
+             OAuthProvider.create_client(SignedInOnlyAuth, @app, client_id: "ab")
+
+    assert {:ok, %{client_id: "grafana"}} =
+             OAuthProvider.create_client(SignedInOnlyAuth, @app, client_id: "grafana")
   end
 end

@@ -197,6 +197,13 @@ See `Authmk.OAuth.Providers.Generic`. Auth0 (`domain:`), Keycloak and Okta
 (`issuer:`) are presets of the same. `provider:` also takes a built-in
 provider's name, to use one provider twice: `staff: [provider: :keycloak, ...]`.
 
+### Providers in your database
+
+`account: [social_provider_for: fn name, ctx -> options end]` finds
+providers at runtime, per tenant say. Names must be unique across tenants,
+and authmk trusts these providers less. Read "Providers chosen at runtime"
+in `Authmk.OAuth.Providers` first.
+
 ### Sign-in started by the provider
 
 With `idp_initiated_login: true`, the provider can start sign-in. It sends

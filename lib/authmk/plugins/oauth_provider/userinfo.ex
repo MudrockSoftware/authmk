@@ -13,7 +13,7 @@ defmodule Authmk.Plugins.OAuthProvider.Userinfo do
          true <- "openid" in Clients.list(access.scopes),
          %{} = user <- access.user_id && Store.get_by(ctx, :user, id: access.user_id) do
       opts = Config.opts(ctx)
-      claims = Claims.user_claims(user, client, Clients.list(access.scopes), opts)
+      claims = Claims.user_claims(user, client, Clients.list(access.scopes), opts, :userinfo)
       {:json, 200, claims, Context.put_resp_header(ctx, "cache-control", "no-store")}
     else
       :missing -> unauthorized(ctx, ~s(Bearer realm="oauth"))

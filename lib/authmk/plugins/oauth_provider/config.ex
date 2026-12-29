@@ -57,7 +57,9 @@ defmodule Authmk.Plugins.OAuthProvider.Config do
                     id_token_expires_in: [type: :pos_integer],
                     refresh_token_expires_in: [type: :pos_integer],
                     require_pushed_authorization_requests: [type: :boolean],
-                    signing_algorithm: [type: :string]
+                    signing_algorithm: [type: :string],
+                    client_credentials_subject: [type: :string],
+                    default_scopes: [type: {:list, :string}]
                   )
 
   @doc """

@@ -107,7 +107,7 @@ defmodule Authmk do
 
   @doc """
   Adjusts or refuses a social provider's user before sign-in. Receives
-  `%{provider: atom, user: map, profile: map, tokens: Authmk.OAuth.Tokens.t()}`,
+  `%{provider: atom | string, user: map, profile: map, tokens: Authmk.OAuth.Tokens.t()}`,
   where `user` is the provider's mapping (`:id`, `:email`, `:email_verified`,
   `:name`, `:image`) and `profile` its raw answer. Return `{:ok, user}`, or
   `{:error, %Authmk.Error{}}` to refuse. Use it to fill in a placeholder email
@@ -116,7 +116,7 @@ defmodule Authmk do
   """
   @callback map_social_profile(
               %{
-                provider: atom(),
+                provider: atom() | String.t(),
                 user: map(),
                 profile: map(),
                 tokens: Authmk.OAuth.Tokens.t()

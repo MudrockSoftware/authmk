@@ -42,7 +42,7 @@ defmodule Authmk.Plugins.OAuthProvider.Metadata do
       device_authorization_endpoint: if(device?, do: url(ctx, :device_code, "/device/code")),
       scopes_supported: opts[:scopes],
       response_types_supported: ["code"],
-      response_modes_supported: ["query"],
+      response_modes_supported: ["query", "form_post"],
       grant_types_supported: TokenEndpoint.supported_grants(ctx),
       token_endpoint_auth_methods_supported: @client_auth_methods ++ ["none"],
       token_endpoint_auth_signing_alg_values_supported: Assertions.algorithms(),

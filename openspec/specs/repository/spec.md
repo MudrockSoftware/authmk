@@ -44,7 +44,7 @@ The dashboard UI is a SvelteKit app in `licensed/dashboard` (bun). After changin
 
 ### Requirement: Website built from the docs
 
-`authmk.com` is the website (introduction, docs, examples, search): a static SvelteKit app (bun), not in the Hex package. Its docs pages are built from `README.md`, `guides/`, `CHANGELOG.md`, `SECURITY.md` and `examples/`. Doc changes SHALL go to those sources, not to the site.
+`authmk.com` is the website (introduction, docs, examples, search): a static SvelteKit app (bun), not in the Hex package. Its docs pages are built from `README.md`, `guides/`, `SECURITY.md` and `examples/`. Doc changes SHALL go to those sources, not to the site.
 
 #### Scenario: Docs page needs a fix
 

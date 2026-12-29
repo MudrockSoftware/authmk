@@ -46,7 +46,7 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   """
   def create(ctx, metadata, owner \\ %{}) do
     with {:ok, attrs} <- validate(ctx, metadata),
-         {:ok, client_id} <- client_id(owner[:client_id]),
+         {:ok, client_id} <- client_id(owner[:client_id], Config.opts(ctx)[:client_id_min_length]),
          :ok <- client_id_free(ctx, client_id),
          {:ok, secret} <- secret(attrs, owner[:client_secret]) do
       attrs =
@@ -74,14 +74,17 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
     end
   end
 
-  defp client_id(nil), do: {:ok, Token.generate(24)}
+  defp client_id(nil, _min), do: {:ok, Token.generate(24)}
 
-  defp client_id(chosen) when is_binary(chosen) do
+  defp client_id(chosen, min) when is_binary(chosen) do
     # URL characters (RFC 3986): client ID metadata documents use URLs.
-    if Regex.match?(~r/\A[A-Za-z0-9._~:\/?\[\]@!$&'()*+,;=%-]{8,255}\z/, chosen),
-      do: {:ok, chosen},
-      else: invalid("client_id must be 8 to 255 URL characters")
+    if Regex.match?(~r/\A[A-Za-z0-9._~:\/?\[\]@!$&'()*+,;=%-]+\z/, chosen) and
+         String.length(chosen) in min..255,
+       do: {:ok, chosen},
+       else: invalid("client_id must be #{min} to 255 URL characters")
   end
+
+  defp client_id(_chosen, _min), do: invalid("client_id must be a string")
 
   # With tenants the unique index has the tenant in it, and databases let
   # rows without one (NULL) repeat a client_id: checked here too.
@@ -92,6 +95,34 @@ defmodule Authmk.Plugins.OAuthProvider.Clients do
   end
 
   defp tenants?(ctx), do: Config.opts(ctx)[:tenants] == true
+
+  @doc """
+  A client for server code: its registration (`to_metadata/1`, without a
+  secret) with `id`, `disabled`, `skip_consent`, `reference_id`, `user_id`
+  and `updated_at`.
+  """
+  def to_admin(client) do
+    client
+    |> to_metadata()
+    |> Map.merge(%{
+      id: to_string(client.id),
+      disabled: client.disabled == true,
+      skip_consent: client.skip_consent == true,
+      reference_id: client.reference_id,
+      user_id: client.user_id,
+      updated_at: client.updated_at
+    })
+  end
+
+  @doc "Every client of the context's tenant (or all, without tenants), newest first."
+  def all(ctx) do
+    query = from(c in Store.module(ctx, :oauth_client), order_by: [desc: c.inserted_at])
+    query = if tenants?(ctx), do: where_tenant(query, ctx.tenant), else: query
+    Store.list(ctx, :oauth_client, query)
+  end
+
+  @doc "A client by `client_id`, enabled or not, or `nil`."
+  def get_any(ctx, client_id) when is_binary(client_id), do: load(ctx, client_id)
 
   @doc "Changes a client's metadata. Its kind (public or confidential) stays."
   def update(ctx, client, metadata) do

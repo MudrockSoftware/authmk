@@ -68,7 +68,7 @@ defmodule Authmk.Plugins.OAuthProvider.Options do
       client_options: [
         type: {:fun, 2},
         doc:
-          "`fn client, ctx -> keyword end`: settings for one client (or its tenant) over the provider's: `:code_expires_in`, `:access_token_expires_in`, `:id_token_expires_in`, `:refresh_token_expires_in`, `:require_pushed_authorization_requests` and `:signing_algorithm` (ID, access and logout tokens; the JWT plugin's `algorithm` or one of its `extra_algorithms`). Called on every grant, so keep it fast."
+          "`fn client, ctx -> keyword end`: settings for one client (or its tenant) over the provider's: `:code_expires_in`, `:access_token_expires_in`, `:id_token_expires_in`, `:refresh_token_expires_in`, `:require_pushed_authorization_requests`, `:signing_algorithm` (ID, access and logout tokens; the JWT plugin's `algorithm` or one of its `extra_algorithms`), `:client_credentials_subject` (`sub` of client credentials tokens, such as a service account's id; default the `client_id`) and `:default_scopes` (granted in authorization requests without being asked for, among the scopes the client may hold). Called on every grant, so keep it fast."
       ],
       code_expires_in: [type: :pos_integer, default: 60, doc: "Seconds."],
       access_token_expires_in: [type: :pos_integer, default: 3600, doc: "Seconds."],
@@ -106,6 +106,12 @@ defmodule Authmk.Plugins.OAuthProvider.Options do
         default: false,
         doc:
           "Let anyone register public clients (no secret), as MCP clients expect. Needs `allow_dynamic_client_registration`."
+      ],
+      client_id_min_length: [
+        type: {:in, 1..255},
+        default: 8,
+        doc:
+          "Shortest `client_id` server code may choose (`create_client/3`'s `:client_id`). Generated ones are longer. Lower it to keep short names like `grafana` from another system."
       ],
       trusted_clients: [
         type: {:list, :string},
@@ -145,7 +151,12 @@ defmodule Authmk.Plugins.OAuthProvider.Options do
       claims: [
         type: {:fun, 1},
         doc:
-          "`fn %{user: user, client: client, scopes: scopes} -> map end`: extra claims for ID tokens and user info. Protocol claims (`sub`, `iss`, `aud`...) can't be replaced."
+          "`fn %{user: user, client: client, scopes: scopes, target: :id_token | :userinfo} -> map end`: extra claims for ID tokens and user info; `target` says which. Protocol claims (`sub`, `iss`, `aud`...) can't be replaced."
+      ],
+      authentication_context: [
+        type: {:fun, 2},
+        doc:
+          "`fn %{user: user, session: session, client: client, acr_values: [String.t()]}, ctx -> %{acr: String.t() | nil, amr: [String.t()] | nil} | nil end`: how the user signed in, for the ID token's `acr` and `amr`, when a code is issued. `acr_values` are what the client asked for; the login page gets them too (`acr_values` in its query), to ask for more when needed. ID tokens from refresh tokens leave them out."
       ]
     )
   end

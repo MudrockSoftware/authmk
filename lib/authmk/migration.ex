@@ -28,28 +28,28 @@ defmodule Authmk.Migration do
   Source of a migration from `snapshot` to the current schema. Confirmed
   `renames` become renames instead of drops and adds.
   """
-  @spec render(module(), Snapshot.t(), String.t(), [Renames.rename()]) :: String.t()
-  def render(auth, snapshot, module_name, renames \\ []) do
+  @spec render(module(), Snapshot.t(), String.t(), [Renames.rename()], keyword()) :: String.t()
+  def render(auth, snapshot, module_name, renames \\ [], opts \\ []) do
     current = current_snapshot(auth)
     renamed = Renames.apply_renames(snapshot, renames)
-    repo = auth.__authmk__(:compile_options)[:repo]
 
     # Renames run first going up, and are undone last going down.
     up = Renames.ops(renames) ++ Diff.diff(renamed, current)
     down = Diff.diff(current, renamed) ++ Renames.ops(Renames.reverse(renames))
 
-    case adapter(repo) do
-      :sqlite ->
-        Render.migration(
-          module_name,
-          SQLiteRebuild.apply(up, renamed, current),
-          SQLiteRebuild.apply(down, current, renamed),
-          :sqlite
-        )
+    sqlite =
+      {SQLiteRebuild.apply(up, renamed, current), SQLiteRebuild.apply(down, current, renamed)}
 
-      adapter ->
-        Render.migration(module_name, up, down, adapter)
-    end
+    if opts[:all_databases],
+      do: Render.portable_migration(module_name, sqlite, {up, down}),
+      else:
+        render_for(
+          adapter(auth.__authmk__(:compile_options)[:repo]),
+          module_name,
+          sqlite,
+          up,
+          down
+        )
   end
 
   @doc """
@@ -68,6 +68,12 @@ defmodule Authmk.Migration do
       end
     end)
   end
+
+  defp render_for(:sqlite, module_name, {up, down}, _up, _down),
+    do: Render.migration(module_name, up, down, :sqlite)
+
+  defp render_for(adapter, module_name, _sqlite, up, down),
+    do: Render.migration(module_name, up, down, adapter)
 
   @doc "Operations from `snapshot` to the current schema, with confirmed `renames` applied."
   @spec changes(module(), Snapshot.t(), [Renames.rename()]) :: [tuple()]

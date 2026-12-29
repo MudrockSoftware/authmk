@@ -144,6 +144,8 @@ defmodule Authmk.Plugins.OAuthProvider.TokenEndpoint do
         scopes: data["scopes"],
         session_id: data["session_id"],
         nonce: data["nonce"],
+        acr: data["acr"],
+        amr: data["amr"],
         auth_time: DateTime.from_unix!(data["auth_time"]),
         resource: resource
       }

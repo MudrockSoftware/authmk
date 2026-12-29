@@ -6,8 +6,8 @@ A static SvelteKit site (bun, Tailwind CSS, daisyUI) in Mudrock's theme.
 The docs aren't written here. At build time the site reads them from the
 repository around it:
 
-- `README.md` is the overview at `/docs`, and `guides/*.md`, `CHANGELOG.md`
-  and `SECURITY.md` are the other pages. Their order and groups are in
+- `README.md` is the overview at `/docs`, and `guides/*.md` and
+  `SECURITY.md` are the other pages. Their order and groups are in
   `src/lib/docs.ts`; a guide missing from there fails the build.
 - `examples/` gives the code on `/examples` (`src/lib/server/content.ts`).
 - `lib/` and `licensed/lib` give the module names that link to HexDocs and

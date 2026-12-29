@@ -64,7 +64,6 @@ export const docGroups: DocGroup[] = [
   {
     title: "Project",
     docs: [
-      { slug: "changelog", file: "CHANGELOG.md" },
       { slug: "security-policy", file: "SECURITY.md" },
     ],
   },
