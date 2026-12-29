@@ -5,7 +5,7 @@ export const site = {
   url: "https://authmk.com",
   description:
     "An extensible, plugin-based authentication framework for Elixir, for Phoenix and Plug apps.",
-  version: "1.2",
+  version: "1.3",
   github: "https://github.com/MudrockSoftware/authmk",
   hexdocs: "https://hexdocs.pm/authmk",
   hex: "https://hex.pm/packages/authmk",

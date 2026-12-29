@@ -23,7 +23,7 @@ const steps = [
     title: "Add the dependency",
     lang: "elixir",
     code: `# mix.exs
-{:authmk, "~> 1.2"}`,
+{:authmk, "~> 1.3"}`,
   },
   {
     title: "Create the tables",

@@ -18,7 +18,7 @@ Phoenix and Ecto.
 1. Add the dependency:
 
    ```elixir
-   {:authmk, "~> 1.2"}
+   {:authmk, "~> 1.3"}
    ```
 
 2. Define an auth module:
@@ -354,7 +354,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 ```elixir
 def deps do
   [
-    {:authmk, "~> 1.2"}
+    {:authmk, "~> 1.3"}
   ]
 end
 ```
