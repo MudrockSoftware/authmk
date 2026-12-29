@@ -265,6 +265,8 @@ defmodule Authmk.MigrationTest do
     source = File.read!(change_file(dir))
     assert source =~ "users_authmk_rebuild"
     assert source =~ "modify :locale"
+    # MySQL has no transaction to commit after a schema change.
+    assert source =~ "supports_ddl_transaction?()"
 
     migrations = migrate_new!(dir, repo, initial)
     assert "locale" in columns("users")
